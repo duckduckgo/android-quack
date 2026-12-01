@@ -126,7 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: github-release
     permissions:
-      contents: write
+      contents: read
     env:
       RELEASE_TAG: ${{ github.ref_name }}
       GH_REPO: ${{ github.repository }}
@@ -146,6 +146,7 @@ jobs:
         with:
           ref: trunk
           path: tap
+          ssh-key: ${{ secrets.HOMEBREW_DEPLOY_KEY }}
       - name: Generate and commit formula
         working-directory: tap
         run: |
