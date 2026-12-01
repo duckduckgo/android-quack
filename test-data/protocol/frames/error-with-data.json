@@ -1,0 +1,9 @@
+{
+  "type": "result",
+  "status": "error",
+  "message": "User not found",
+  "code": "rejected",
+  "data": {
+    "userId": 123
+  }
+}

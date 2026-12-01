@@ -1,0 +1,11 @@
+{
+  "method": "run_capability",
+  "args": {
+    "text": "hi",
+    "tag": [
+      "a",
+      "b"
+    ]
+  },
+  "id": "app.params"
+}

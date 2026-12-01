@@ -1,0 +1,9 @@
+{
+  "hello": {
+    "protocol": 1,
+    "app": {
+      "package": "com.duckduckgo.quack.sample",
+      "version": "1.0"
+    }
+  }
+}

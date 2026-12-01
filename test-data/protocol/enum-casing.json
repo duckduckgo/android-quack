@@ -1,0 +1,18 @@
+[
+  {"choice": "I", "input": "i", "matches": true, "wire_choice": "i"},
+  {"choice": "I", "input": "ı", "matches": true, "wire_choice": "i"},
+  {"choice": "I", "input": "İ", "matches": true, "wire_choice": "i"},
+  {"choice": "İ", "input": "i", "matches": true, "wire_choice": "i"},
+  {"choice": "ı", "input": "I", "matches": true, "wire_choice": "i"},
+  {"choice": "É", "input": "é", "matches": true, "wire_choice": "é"},
+  {"choice": "Σ", "input": "ς", "matches": true, "wire_choice": "σ"},
+  {"choice": "K", "input": "K", "matches": true, "wire_choice": "k"},
+  {"choice": "S", "input": "ſ", "matches": true, "wire_choice": "s"},
+  {"choice": "ẞ", "input": "ß", "matches": true, "wire_choice": "ß"},
+  {"choice": "𐐀", "input": "𐐨", "matches": true, "wire_choice": "𐐨"},
+  {"choice": "É", "input": "é", "matches": false, "wire_choice": "é"},
+  {"choice": "ẞ", "input": "SS", "matches": false, "wire_choice": "ß"},
+  {"choice": "I", "input": " i", "matches": false, "wire_choice": "i"},
+  {"choice": "I", "input": "", "matches": false, "wire_choice": "i"},
+  {"choice": "I", "input": "i̇", "matches": false, "wire_choice": "i"}
+]

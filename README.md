@@ -1,0 +1,206 @@
+# Quack
+
+Run debug actions in your Android app from your computer.
+
+```sh
+$ quack run app.greet name=Duck
+Hello, Duck!
+```
+
+You write the actions in Kotlin, where they can use your app's existing code. Quack lets you run them from a terminal. When you need several steps, you can put them together in a recipe.
+
+## Android
+
+An action is a piece of app code you want to call while developing. It could sign in a test account, clear a database, or open a particular screen. Let's start with one that greets someone by name.
+
+### Install
+
+Add Quack to your app's debug dependencies:
+
+```kotlin
+dependencies {
+  debugImplementation("com.duckduckgo:quack:0.0.0")
+}
+```
+
+### Your first action
+
+Implement `QuackAction` and give it an ID. This is the name you'll use to run it from your computer:
+
+```kotlin
+class GreetAction : QuackAction {
+  override val id = "app.greet"
+  override val description = "Say hello"
+
+  private val name = Param.string("name", "Who to greet").required()
+  override val params = listOf(name)
+
+  override suspend fun run(args: Args, output: Output): Outcome {
+    output.log("Preparing greeting")
+    return Outcome.Ok("Hello, ${args[name]}!")
+  }
+}
+```
+
+Here, `name` is a required string parameter. Quack asks for it in the terminal UI, or you can pass it on the command line as `name=Duck`. Inside the action, `args[name]` gives you the typed value.
+
+Action IDs contain ASCII letters, digits, `_`, `.`, and `-`. They must be nonempty
+and cannot start with `-`.
+
+`output.log()` sends a message while the action runs. Returning `Outcome.Ok` finishes it with a success message. If the action can't do what was requested, return `Outcome.Error("Reason")` instead.
+
+Next, register the action with a server and start it from your application's `onCreate()`:
+
+```kotlin
+class DebugApplication : Application() {
+  override fun onCreate() {
+    super.onCreate()
+    QuackServer.Builder(this)
+      .action(GreetAction())
+      .build()
+      .start()
+  }
+}
+```
+
+Once you've installed the app, the CLI can find its actions. The server logs and omits invalid action declarations by default. Call `.throwOnMisconfiguration()` on the builder to make `build()` reject them instead.
+
+Actions run on `Dispatchers.IO` by default. Use `.actionDispatcher(dispatcher)` when app code needs another dispatcher. Calls can overlap on the same action instance, so actions must coordinate access to shared state.
+
+### Parameters
+
+Parameters are optional unless you make them required. An omitted optional value is `null`. Required parameters need a value, but an empty string or empty list counts as present. Keep the final parameter instance returned by modifiers in `params` and use that instance with `args[param]`.
+
+In the greeting example, we could give `name` a default instead:
+
+```kotlin
+Param
+  .string("name", "Who to greet")
+  .withDefault("Duck")
+```
+
+Now the action can run without a `name` argument. Passing one still overrides the default. You can suggest values with `.hints(listOf("Duck", "Goose"))`. The terminal UI offers these as you type, but you're free to enter something else. Parameters also support numbers, booleans, string lists, and enums.
+
+Enum values match without regard to case. Pass string lists as JSON arrays, such as `tags='["duck","goose"]'` or `tags='[]'`. The shell removes the single quotes.
+
+For values you keep in your computer's environment, bind the parameter to a variable:
+
+```kotlin
+Param
+  .string("token")
+  .env("QUACK_TOKEN")
+  .required()
+```
+
+When you leave `token` out, Quack reads `QUACK_TOKEN` on your computer and sends its value to the app. An explicit argument takes precedence. A nonempty environment value also takes precedence over a declared default. An unset or empty environment variable uses the default or the parameter's absence policy. Environment bindings are resolved on the host; direct in-app calls do not read them.
+
+## CLI
+
+Run `quack` to browse your app's actions, fill in their parameters, and see the results. You can also call actions directly from your shell, which is useful when you already know what you want to run or are writing a script.
+
+### Install
+
+Install the CLI with:
+
+```sh
+brew tap duckduckgo/quack https://github.com/duckduckgo/quack.git
+brew install duckduckgo/quack/quack
+```
+
+You'll need `adb` on your `PATH` and a connected device or emulator with debugging enabled. Use matching versions of the Android library and CLI.
+
+### Run an action
+
+With the app installed, you can list its actions and run the greeting:
+
+```sh
+quack list
+quack run app.greet name=Duck
+```
+
+Quack starts the app in the background if it isn't running. If you have more than one device or app available, choose the target explicitly:
+
+```sh
+quack run --device emulator-5554 --app com.example.debug app.greet name=Duck
+```
+
+You can leave out `--device` and `--app` when there's only one target. Quack also reads `ANDROID_SERIAL`, so it can use the device you've selected for other ADB commands.
+
+Use these commands to browse and run actions and recipes:
+
+| Command                         | What it does                                                        |
+| ------------------------------- | ------------------------------------------------------------------- |
+| `quack`                         | Open the terminal UI, or show help outside a terminal or when agent/CI settings suppress it. |
+| `quack help [command]`         | Show general help or help for a command.                             |
+| `quack list [query]`            | List actions and recipes, optionally filtering names or descriptions.           |
+| `quack run <id> [key=value]...` | Run an action or recipe.                                            |
+
+### Recipes
+
+Recipes combine app actions and host or device operations in a TypeScript file. Quack bundles local imports and runs recipes in its embedded JavaScript runtime. Initialize recipes config in your project:
+
+```sh
+quack init
+```
+
+This creates missing `.quack/config.toml`, `.quack/quack.d.ts`, and `.quack/recipes.ts` files.
+
+```typescript
+/// <reference path="./quack.d.ts" />
+import quack from 'quack';
+
+quack.recipe({
+  id: 'setup.greet',
+  description: 'Open the app and greet a user',
+  params: {name: {type: 'string', default: 'Duck'}},
+  run(args) {
+    quack.app.open();
+    const result = quack.runAction('app.greet', {name: args.name});
+    quack.log(result.message, result.data);
+  },
+});
+```
+
+Run it like an action:
+
+```sh
+quack run setup.greet name=Goose
+```
+
+Recipes can run app actions, open the app, run commands on your computer or device, and pause between steps. Use TypeScript loops and conditions to combine steps, and share code between recipe files. Steps run in order, and a failure stops the recipe unless you handle it. Messages from actions and recipes appear as they run. See [quack.d.ts](quack-cli/internal/recipe/typescript/quack.d.ts) for the full recipe API documentation.
+
+Recipe parameters support strings, numbers, large integers, booleans, string lists, and enums (`string`, `number`, `bigint`, `boolean`, `string_list`, and `enum`). You can make parameters required, give them defaults, suggest values, or read them from environment variables, just as with actions.
+
+If an action and a recipe have the same ID, use `--kind action` or `--kind recipe` to choose between them.
+
+### Where recipes live
+
+Project recipes live in `.quack/`. Quack finds them when you run it from anywhere inside the project. Use `--project <root>` to select a project from elsewhere.
+
+The generated `.quack/config.toml` loads `recipes.ts` for all apps. To keep recipes for a particular app, set its package pattern:
+
+```toml
+[[recipes]]
+app = "com[.]example[.]debug"
+files = ["recipes.ts"]
+```
+
+You can add more recipe files or share them between app variants. File paths are relative to the config file, and the `app` pattern matches the app's whole package name.
+
+### Personal recipes and project mappings
+
+Run `quack init --user` to create personal recipes outside the project. These live in `~/.config/quack`, or `$XDG_CONFIG_HOME/quack` when set. Quack loads personal and project recipes together.
+
+You can also map an app to a project in your personal `config.toml`, so Quack finds its recipes when you're outside the project:
+
+```toml
+[[projects]]
+app = "com[.]example[.]debug"
+path = "~/projects/my-app"
+```
+
+The path points to the project containing `.quack/`. An explicit `--project` or the project you're working in takes precedence over this mapping.
+
+## License
+
+Copyright 2026 DuckDuckGo. Licensed under the [Apache License, Version 2.0](LICENSE.md).

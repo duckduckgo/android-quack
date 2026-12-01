@@ -1,0 +1,7 @@
+{
+  "type": "log",
+  "message": "Pairing code ready",
+  "data": {
+    "code": "abc123"
+  }
+}

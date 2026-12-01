@@ -1,0 +1,6 @@
+{
+  "type": "result",
+  "status": "error",
+  "code": "invalid_args",
+  "message": "missing argument 'name'"
+}

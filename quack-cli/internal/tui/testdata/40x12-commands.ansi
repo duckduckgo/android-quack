@@ -1,0 +1,12 @@
+[2m────────────────────────────────────────[m
+  /reload[2m[m   [2mAsk the app for its actions…[m
+  /device[2m[m   [2mPick another device[m
+  /app[2m[m      [2mPick another app on this de…[m
+  /open[2m[m     [2mShow the app's main screen[m
+  /exit[2m[m     [2mCancel the run and exit[m
+  /clear[2m[m    [2mClear the log[m
+[1m▸ [m[1m/[m[1mc[m[1ma[m[1mn[m[1mc[m[1me[m[1ml[m[2m[m   [2mCancel the running action[m
+[2m────────────────────────────────────────[m
+[1;36m> [m/[7;37m [m                                 [2m8/8[m
+[2m────────────────────────────────────────[m
+[2m enter run · tab params · ↑↓ select · e…[m

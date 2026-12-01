@@ -1,0 +1,24 @@
+# IDEA
+*.iml
+.idea/
+
+# Gradle
+.gradle/
+build/
+/reports/
+
+# Gradle Android
+**/local.properties
+/captures
+
+# OSX
+.DS_Store
+
+# Go CLI
+/quack-cli/quack
+/quack-cli/cmd/quack/quack
+/quack-cli/**/*.test
+/quack-cli/**/*.out
+
+# Node development tools
+node_modules/
