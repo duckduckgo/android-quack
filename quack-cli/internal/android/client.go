@@ -341,14 +341,29 @@ func (c Client) Open(ctx context.Context, target domain.Target) error {
 		}
 	}
 	output, err = c.command(ctx, "-s", target.Serial, "shell", "am start -W --user current -n '"+component+"'")
-	if err == nil && (strings.Contains(output, "Error") || strings.Contains(output, "Exception")) {
-		err = errors.New(output)
+	if err == nil {
+		err = activityManagerFailure(output)
 	}
 	if err != nil {
 		return &Error{
 			Op:     "open app",
 			Target: target,
 			Cause:  err,
+		}
+	}
+	return nil
+}
+
+// activityManagerFailure reports output in which am announced a failure. Output
+// echoes the intent, and a package or component name may contain words such as
+// "Error", so only lines that begin with a failure marker count.
+func activityManagerFailure(output string) error {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		for _, marker := range []string{"Error", "Exception", "Security exception", "java."} {
+			if strings.HasPrefix(line, marker) {
+				return errors.New(output)
+			}
 		}
 	}
 	return nil
@@ -382,8 +397,8 @@ func (c Client) withApp(
 	if err != nil {
 		return fail("wake app", err)
 	}
-	if strings.Contains(wake, "Error") || strings.Contains(wake, "Exception") {
-		return fail("wake app", errors.New(wake))
+	if err := activityManagerFailure(wake); err != nil {
+		return fail("wake app", err)
 	}
 	user, err := c.command(startup, "-s", target.Serial, "shell", "cmd activity get-current-user")
 	if err != nil {
