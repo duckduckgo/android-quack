@@ -178,10 +178,12 @@ func (m *model) applyDevices(update trackedDevices) {
 	if m.cursor < len(rows) {
 		selected = rows[m.cursor]
 	}
-	if update.err == nil {
-		m.devices = update.devices
+	// Without a listing the devices are unknown; the picker explains the failure.
+	m.devices, m.discoveryErr = update.devices, update.err
+	if update.err != nil {
+		m.devices = nil
 	}
-	if m.screen == targetsScreen && update.err == nil {
+	if m.screen == targetsScreen {
 		m.keepPickerSelection(selected)
 	}
 	if m.target == (domain.Target{}) {

@@ -2,17 +2,20 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/troubleshoot"
 )
 
 const (
@@ -199,7 +202,17 @@ func (m *model) footer() string {
 		return "enter next/run · ↑↓ field · tab next · shift+tab back · ctrl+o fallback · esc close"
 	}
 	if m.screen == targetsScreen && !m.palette {
-		return "enter choose · ↑↓ select · esc back · ctrl+c cancel/quit"
+		if m.pickerGuidance() == nil {
+			return "enter choose · ↑↓ select · esc back · ctrl+c cancel/quit"
+		}
+		hint := "waiting for a device"
+		if m.pickerDevice != "" {
+			hint = "waiting for an app"
+		}
+		if m.pickerGoesBack() {
+			hint += " · esc back"
+		}
+		return hint + " · ctrl+c quit"
 	}
 	prefix := ""
 	if m.log.scrolled > 0 {
@@ -371,14 +384,39 @@ type pickRow struct {
 	ready   bool
 }
 
-func (m *model) pickerRows() ([]pickRow, int) {
-	var all []pickRow
-	serial, pkg := m.options.Serial, m.options.Package
-	if serial == "" {
-		serial = m.app.DeviceFallback.Serial
-	}
+// pickerFilter returns the device and app filters the picker applies. The
+// manual picker shows every target.
+func (m *model) pickerFilter() (string, string, domain.DeviceFilter) {
 	if m.manualPicker {
-		serial, pkg = "", ""
+		return "", "", domain.DeviceFilter{}
+	}
+	return m.options.Serial, m.options.Package, m.app.DeviceFallback
+}
+
+func (m *model) pickerRows() ([]pickRow, int) {
+	all := m.allPickerRows()
+	total := len(all)
+	if m.query.Value() == "" {
+		return all, total
+	}
+	labels := make([]string, len(all))
+	for i, row := range all {
+		labels[i] = row.label
+	}
+	var rows []pickRow
+	for _, match := range find(m.query.Value(), labels) {
+		row := all[match.Index]
+		row.matched = match.MatchedIndexes
+		rows = append(rows, row)
+	}
+	return rows, total
+}
+
+func (m *model) allPickerRows() []pickRow {
+	var all []pickRow
+	serial, pkg, fallback := m.pickerFilter()
+	if serial == "" {
+		serial = fallback.Serial
 	}
 	for _, device := range m.devices {
 		if serial != "" && device.Serial != serial {
@@ -399,39 +437,116 @@ func (m *model) pickerRows() ([]pickRow, int) {
 			}
 			continue
 		}
-		packages := slices.DeleteFunc(slices.Clone(device.Packages), func(name string) bool { return pkg != "" && pkg != name })
-		row := pickRow{label: device.Serial, serial: device.Serial, ready: device.State == domain.DeviceReady && len(packages) > 0}
+		row := pickRow{label: device.Serial, serial: device.Serial, ready: device.Blocker(pkg) == ""}
 		if device.Model != "" {
 			row.label = device.Model + " · " + device.Serial
 		}
-		if device.Problem != "" {
-			row.note = "query failed"
-		} else if device.State != domain.DeviceReady {
-			row.note = string(device.State)
-		} else if len(packages) == 0 {
-			row.note = "no quack-enabled app"
-		} else if len(packages) == 1 {
-			row.note = "1 app"
-		} else {
-			row.note = fmt.Sprintf("%d apps", len(packages))
-		}
+		row.note = deviceNote(device, pkg)
 		all = append(all, row)
 	}
-	total := len(all)
-	if m.query.Value() == "" {
-		return all, total
+	return all
+}
+
+// deviceNote says how many apps a usable device offers, or names what blocks
+// the device and how to fix it.
+func deviceNote(device domain.Device, pkg string) string {
+	var state string
+	switch device.Blocker(pkg) {
+	case "":
+		packages := slices.DeleteFunc(slices.Clone(device.Packages), func(name string) bool { return pkg != "" && pkg != name })
+		if len(packages) == 1 {
+			return "1 app"
+		}
+		return fmt.Sprintf("%d apps", len(packages))
+	case domain.NoApp:
+		state = "no app with Quack"
+	case domain.NoTarget:
+		return "no app matches " + pkg
+	case domain.FailedDeviceQuery:
+		switch {
+		case device.Problem != "":
+			state = "query failed"
+		case device.Status != "":
+			state = device.Status
+		case device.State != "":
+			state = string(device.State)
+		default:
+			state = "not ready"
+		}
+	default:
+		state = string(device.State)
 	}
-	labels := make([]string, len(all))
-	for i, row := range all {
-		labels[i] = row.label
+	return state + " · " + firstLine(troubleshoot.DeviceFix(device, pkg))
+}
+
+// pickerGuidance explains why the picker offers nothing to choose and how to
+// fix it, or returns nil when it offers something or is still looking.
+func (m *model) pickerGuidance() []string {
+	if m.busy {
+		return nil
 	}
-	var rows []pickRow
-	for _, match := range find(m.query.Value(), labels) {
-		row := all[match.Index]
-		row.matched = match.MatchedIndexes
-		rows = append(rows, row)
+	if m.discoveryErr != nil {
+		var problem *domain.TargetError
+		if !errors.As(m.discoveryErr, &problem) {
+			problem = &domain.TargetError{Code: domain.AdbFailed, Cause: m.discoveryErr}
+		}
+		lines := []string{sentence(troubleshoot.Headline(problem)), sentence(troubleshoot.Advice(problem))}
+		if problem.Code != domain.AdbMissing && problem.Cause != nil {
+			lines = append(lines, firstLine(problem.Cause.Error()))
+		}
+		return lines
 	}
-	return rows, total
+	if slices.ContainsFunc(m.allPickerRows(), func(row pickRow) bool { return row.ready }) {
+		return nil
+	}
+	if m.pickerDevice != "" {
+		for _, device := range m.devices {
+			if device.Serial != m.pickerDevice {
+				continue
+			}
+			fix := sentence(firstLine(troubleshoot.DeviceFix(device, "")))
+			if device.Blocker("") == domain.NoApp {
+				return []string{"No app with Quack found", fix}
+			}
+			return []string{"Waiting for a usable device…", fix}
+		}
+	}
+	waiting := "Waiting for a usable device…"
+	if len(m.devices) == 0 {
+		waiting = "Waiting for a device…"
+	}
+	serial, pkg, fallback := m.pickerFilter()
+	_, err := domain.SelectTargetWithFallback(m.devices, serial, pkg, fallback)
+	var problem *domain.TargetError
+	if !errors.As(err, &problem) {
+		return []string{waiting}
+	}
+	switch problem.Code {
+	case domain.NoDevices:
+		return []string{waiting, sentence(troubleshoot.Advice(problem))}
+	case domain.NoTarget:
+		return []string{waiting, sentence(troubleshoot.Headline(problem))}
+	}
+	if blocked := problem.Blocked(); len(blocked) > 0 {
+		return []string{waiting, sentence(firstLine(troubleshoot.DeviceFix(blocked[0], pkg)))}
+	}
+	return []string{waiting}
+}
+
+// pickerGoesBack reports whether esc leaves the picker: from the app list to
+// the device list, or back to a connected target.
+func (m *model) pickerGoesBack() bool {
+	return m.pickerDevice != "" || m.target != (domain.Target{}) && !m.targetUnavailable
+}
+
+// sentence capitalizes troubleshooting text for display. Text that starts with
+// the adb command keeps its spelling.
+func sentence(text string) string {
+	if text == "" || strings.HasPrefix(text, "adb ") {
+		return text
+	}
+	r, size := utf8.DecodeRuneInString(text)
+	return string(unicode.ToUpper(r)) + text[size:]
 }
 
 func (m *model) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
@@ -441,7 +556,7 @@ func (m *model) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 		if m.pickerDevice != "" {
 			m.pickerDevice = ""
 			m.query.Placeholder = "pick a device"
-		} else if m.target != (domain.Target{}) && !m.targetUnavailable {
+		} else if m.pickerGoesBack() {
 			m.screen = browseScreen
 			m.query.Placeholder = "search actions and recipes, / for commands"
 		}
@@ -491,31 +606,41 @@ func (m *model) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *model) pickerView(limit int) []string {
 	rows, _ := m.pickerRows()
-	if len(rows) == 0 {
-		text := "no device"
+	guidance := m.pickerGuidance()
+	if len(rows) == 0 && guidance == nil {
+		text := "no match"
 		if m.busy {
 			text = "looking for devices…"
-		} else if m.pickerDevice != "" {
-			text = "no quack-enabled app"
 		}
 		return []string{statusStyle.Render("  " + text)}
 	}
+	var lines []string
+	for i, line := range guidance {
+		if i > 0 {
+			line = statusStyle.Render(line)
+		}
+		lines = append(lines, "  "+line)
+	}
+	if len(rows) == 0 {
+		return lines[:min(limit, len(lines))]
+	}
 	selected := min(m.cursor, len(rows)-1)
-	count := min(limit, len(rows))
+	count := min(len(rows), max(1, limit-len(lines)))
+	lines = lines[:min(len(lines), max(0, limit-count))]
 	first := max(0, selected-count+1)
 	width := 0
 	for _, row := range rows {
 		width = max(width, ansi.StringWidth(row.label))
 	}
-	var lines []string
+	var rowLines []string
 	for i := first; i < first+count; i++ {
 		row := rows[i]
 		marker, style := "  ", lipgloss.NewStyle()
 		if selected == i && row.ready {
 			marker, style = selectedStyle.Render("▸ "), selectedStyle
 		}
-		lines = append(
-			lines,
+		rowLines = append(
+			rowLines,
 			marker+highlight(
 				row.label,
 				row.matched,
@@ -528,8 +653,8 @@ func (m *model) pickerView(limit int) []string {
 			),
 		)
 	}
-	slices.Reverse(lines)
-	return lines
+	slices.Reverse(rowLines)
+	return append(lines, rowLines...)
 }
 
 func (m *model) click(msg tea.MouseClickMsg) tea.Cmd {
