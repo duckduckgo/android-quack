@@ -203,7 +203,7 @@ The path points to the project containing `.quack/`. An explicit `--project` or 
 
 ### Troubleshooting
 
-When Quack can't find a target, `quack run` and `quack list` name the problem and list each device with its fix. With `--output json`, the error's `code` tells you which case it is. With several devices, Quack reports the most common problem. If `--app` rules out a device that has Quack apps, Quack reports `no_target` instead, because a typo in the filter is the likelier mistake. `quack devices` reports `adb_missing` and `adb_failed` the same way. In the interactive session, the device picker shows the same fixes and keeps checking, so it connects on its own once a single target is usable.
+When Quack can't find a target, `quack run` and `quack list` name the problem and list each device with its fix. With `--output json`, the error's `code` tells you which case it is. With several devices, Quack reports the most common problem. If `--app` rules out a device that has Quack apps, Quack reports `no_target` instead, because a typo in the filter is the likelier mistake. `quack devices` reports `adb_missing` and `adb_failed` the same way. In the interactive session, the device picker shows the same fixes and keeps checking. The picker shown at startup connects on its own once a single target is usable. After `/device` or `/app`, you choose the target yourself.
 
 | Message | `code` | Fix |
 | --- | --- | --- |
