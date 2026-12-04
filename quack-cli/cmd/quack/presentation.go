@@ -296,18 +296,12 @@ func valueText(value domain.Value) string {
 	return jsonText(defaultValue(value))
 }
 
+// invocation reports the resolved invocation as a JSON Lines event. Human output omits it.
 func (p presentation) invocation(invocation domain.PreparedInvocation) error {
-	arguments := map[string]any{}
-	parts := []string{
-		"run",
-		"--device",
-		invocation.Target().Serial,
-		"--app",
-		invocation.Target().Package,
-		"--kind",
-		string(invocation.Capability().ID().Kind()),
-		invocation.Capability().ID().Name(),
+	if !p.jsonl {
+		return nil
 	}
+	arguments := map[string]any{}
 	resolved := invocation.Arguments()
 	for _, param := range invocation.Capability().Parameters() {
 		argument := resolved[param.Name()]
@@ -315,48 +309,26 @@ func (p presentation) invocation(invocation domain.PreparedInvocation) error {
 			continue
 		}
 		value := defaultValue(argument.Value)
-		text := valueText(argument.Value)
-		if scalar, ok := argument.Value.AsString(); ok {
-			text = scalar
-		}
 		if argument.EnvironmentDerived || argument.Source == domain.EnvironmentSource {
 			value = "***"
-			text = "***"
 		}
 		arguments[param.Name()] = value
-		// Shell quoting alone does not prevent Quack from expanding a replayed value.
-		text = strings.ReplaceAll(text, "${", "$${")
-		parts = append(parts, param.Name()+"="+text)
 	}
-	if p.jsonl {
-		return writeJSON(p.stdout, struct {
-			Type      string                `json:"type"`
-			Device    string                `json:"device"`
-			App       string                `json:"app"`
-			Kind      domain.CapabilityKind `json:"kind"`
-			Name      string                `json:"name"`
-			Arguments map[string]any        `json:"arguments"`
-		}{
-			"invocation",
-			invocation.Target().Serial,
-			invocation.Target().Package,
-			invocation.Capability().ID().Kind(),
-			invocation.Capability().ID().Name(),
-			arguments,
-		})
-	}
-	for i, part := range parts {
-		parts[i] = shellQuote(part)
-	}
-	_, err := fmt.Fprintln(p.stderr, "quack "+strings.Join(parts, " "))
-	return err
-}
-
-func shellQuote(text string) string {
-	if text != "" && !strings.ContainsAny(text, " \t\r\n'\"$`\\;|&<>(){}[]*?!#~") {
-		return text
-	}
-	return "'" + strings.ReplaceAll(text, "'", "'\"'\"'") + "'"
+	return writeJSON(p.stdout, struct {
+		Type      string                `json:"type"`
+		Device    string                `json:"device"`
+		App       string                `json:"app"`
+		Kind      domain.CapabilityKind `json:"kind"`
+		Name      string                `json:"name"`
+		Arguments map[string]any        `json:"arguments"`
+	}{
+		"invocation",
+		invocation.Target().Serial,
+		invocation.Target().Package,
+		invocation.Capability().ID().Kind(),
+		invocation.Capability().ID().Name(),
+		arguments,
+	})
 }
 
 func (p presentation) runAction(ctx context.Context, app runner.Runner, request domain.Invocation, env map[string]string) int {

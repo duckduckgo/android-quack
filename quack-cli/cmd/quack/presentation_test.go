@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestHumanInvocationMasksEnvironmentAndQuotesLiteralValues(t *testing.T) {
+func TestHumanInvocationIsNotPrinted(t *testing.T) {
 	parameters := []domain.Parameter{
 		cliParameter(t, domain.ParameterSpec{
 			Name:        "token",
@@ -54,11 +54,7 @@ func TestHumanInvocationMasksEnvironmentAndQuotesLiteralValues(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Empty(t, stdout.String())
-	assert.Equal(
-		t,
-		"quack run --device phone --app com.example.debug --kind action inspect 'token=***' title= 'tags=[\"a b\",\"'\"'\"'\"]'\n",
-		stderr.String(),
-	)
+	assert.Empty(t, stderr.String())
 	value, _ := invocation.Arguments()["token"].Value.AsString()
 	assert.Equal(t, "secret", value)
 }
@@ -250,45 +246,6 @@ func (w rejectingWriter) Write(data []byte) (int, error) {
 	return 0, errors.New("output closed")
 }
 
-func TestHumanInvocationEscapesLiteralPlaceholders(t *testing.T) {
-	defaultTitle, err := domain.StringValue("${TOKEN}")
-	require.NoError(t, err)
-	parameters := []domain.Parameter{
-		cliParameter(t, domain.ParameterSpec{
-			Name:    "title",
-			Kind:    domain.StringKind,
-			Default: defaultTitle,
-		}),
-		cliParameter(t, domain.ParameterSpec{
-			Name: "tags",
-			Kind: domain.StringListKind,
-		}),
-	}
-	action := cliCapability(t, domain.ActionKind, "inspect", "", parameters)
-	inputs := map[string]domain.Input{
-		"tags": domain.TextInput(`["$${TOKEN}"]`),
-	}
-	invocation, err := domain.NewPreparedInvocation(domain.Target{
-		Serial:  "phone",
-		Package: "com.example.debug",
-	}, action, inputs, domain.ArgumentContext{})
-	require.NoError(t, err)
-	var stdout, stderr bytes.Buffer
-	p := presentation{
-		stdout: &stdout,
-		stderr: &stderr,
-	}
-
-	err = p.invocation(invocation)
-
-	require.NoError(t, err)
-	assert.Equal(
-		t,
-		"quack run --device phone --app com.example.debug --kind action inspect 'title=$${TOKEN}' 'tags=[\"$${TOKEN}\"]'\n",
-		stderr.String(),
-	)
-}
-
 func TestFailedOutcomePresentationKeepsCompletedExecution(t *testing.T) {
 	client := &actionClient{
 		catalog: actionCatalog(t),
@@ -315,7 +272,7 @@ func TestFailedOutcomePresentationKeepsCompletedExecution(t *testing.T) {
 	assert.True(t, client.executed)
 	assert.Equal(
 		t,
-		"quack run --device phone --app com.example.debug --kind action inspect\nstarted\n1.000000000000000001e-20\nerror: output closed\n",
+		"started\n1.000000000000000001e-20\nerror: output closed\n",
 		stderr.String(),
 	)
 }

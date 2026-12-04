@@ -598,7 +598,7 @@ func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
 	assert.Equal(t, "canceled [unknown]: context canceled\n", stdout.String())
 	assert.Equal(
 		t,
-		"quack run --device phone --app com.example.debug --kind action inspect\nstarted\n1.000000000000000001e-20\n",
+		"started\n1.000000000000000001e-20\n",
 		stderr.String(),
 	)
 }
