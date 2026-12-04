@@ -183,15 +183,6 @@ func (d helperPlatform) Shell(ctx context.Context, target domain.Target, text st
 	return d.shell(ctx, target, text)
 }
 
-func numericDocument(t *testing.T, text []byte) map[string]any {
-	t.Helper()
-	decoder := json.NewDecoder(bytes.NewReader(text))
-	decoder.UseNumber()
-	var value map[string]any
-	require.NoError(t, decoder.Decode(&value))
-	return value
-}
-
 func assertRecipeData(t *testing.T, expected string, actual json.RawMessage) {
 	t.Helper()
 	if expected == "" {

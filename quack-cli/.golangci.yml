@@ -1,0 +1,9 @@
+version: "2"
+
+linters:
+  # The standard set: errcheck, govet, ineffassign, staticcheck, and unused.
+  default: standard
+  exclusions:
+    # Allow unchecked Close, Flush, Remove, and similar cleanup calls.
+    presets:
+      - std-error-handling
