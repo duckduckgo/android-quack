@@ -41,7 +41,7 @@ mavenPublishing {
   signAllPublications()
   coordinates(
     groupId = providers.gradleProperty("GROUP").get(),
-    artifactId = "quack",
+    artifactId = "android-quack",
     version = providers.gradleProperty("VERSION_NAME").get(),
   )
   pom {

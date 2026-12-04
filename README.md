@@ -19,7 +19,7 @@ Add Quack to your app's debug dependencies:
 
 ```kotlin
 dependencies {
-  debugImplementation("com.duckduckgo:quack:0.0.0")
+  debugImplementation("com.duckduckgo:android-quack:0.0.0")
 }
 ```
 
