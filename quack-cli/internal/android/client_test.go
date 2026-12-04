@@ -81,6 +81,7 @@ func TestDiscoveryRejectsMalformedDeviceListing(t *testing.T) {
 	var target *domain.TargetError
 	require.ErrorAs(t, err, &target)
 	assert.Equal(t, domain.AdbFailed, target.Code)
+	assert.Equal(t, `android discover devices [ ]: malformed adb device listing: "not a device listing"`, err.Error())
 }
 
 func TestDiscoveryReportsMissingADB(t *testing.T) {

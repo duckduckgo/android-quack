@@ -112,9 +112,11 @@ type TargetError struct {
 }
 
 // Error describes a selection failure without adapter-specific instructions.
+// A failure with a Cause reads as the cause, so errors that wrap it keep the
+// adapter's text.
 func (e *TargetError) Error() string {
 	if e.Cause != nil {
-		return fmt.Sprintf("%s: %v", e.Code, e.Cause)
+		return e.Cause.Error()
 	}
 	return fmt.Sprintf("%s: device %q app %q", e.Code, e.Serial, e.Package)
 }
