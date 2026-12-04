@@ -216,6 +216,19 @@ esac
  ]}`, stdout.String())
 }
 
+func TestDevicesCommandReportsMissingADB(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	var stdout, stderr bytes.Buffer
+
+	status := run(context.Background(), []string{"devices", "--output", "json"}, &stdout, &stderr)
+
+	assert.Equal(t, 1, status)
+	assert.Empty(t, stdout.String())
+	var record diagnosticOutput
+	require.NoError(t, json.Unmarshal(stderr.Bytes(), &record))
+	assert.Equal(t, "adb_missing", record.Code)
+}
+
 func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	cases := []struct {
@@ -330,7 +343,7 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 		name    string
 		listing string
 		apps    map[string]string
-		args    []string
+		args    []string // NAME=value entries set the environment instead
 		want    string
 		code    string
 	}{
@@ -391,6 +404,22 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 			"device_query_failed",
 		},
 		{
+			"device in recovery",
+			header + `emulator-5554\trecovery usb:1-1 transport_id:1\n`,
+			nil,
+			nil,
+			"emulator-5554 is not ready\n  device \"emulator-5554\": recovery; wait for it to boot into Android, or check its USB connection and permissions",
+			"device_query_failed",
+		},
+		{
+			"device without USB permissions",
+			header + `0123456789ABCDEF\tno permissions (user in plugdev group; are your udev rules wrong?); see [http://developer.android.com/tools/device.html] usb:1-1\n`,
+			nil,
+			nil,
+			"0123456789ABCDEF is not ready\n  device \"0123456789ABCDEF\": no permissions (user in plugdev group; are your udev rules wrong?); see [http://developer.android.com/tools/device.html]; wait for it to boot into Android, or check its USB connection and permissions",
+			"device_query_failed",
+		},
+		{
 			"no app",
 			header + `emulator-5554\tdevice product:sdk model:Pixel transport_id:1\n`,
 			map[string]string{"emulator-5554": `No receivers found\n`},
@@ -414,7 +443,17 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 			header + `emulator-5554\tdevice transport_id:1\n`,
 			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
 			[]string{"--device", "R58M12345"},
-			"no device matches --device R58M12345\n" +
+			"no device matches --device R58M12345; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]",
+			"no_target",
+		},
+		{
+			"environment device filter",
+			header + `emulator-5554\tdevice transport_id:1\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
+			[]string{"ANDROID_SERIAL=R58M12345"},
+			"no device matches ANDROID_SERIAL=R58M12345; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device filter \"R58M12345\" from ANDROID_SERIAL\n" +
 				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]",
 			"no_target",
 		},
@@ -423,8 +462,28 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 			header + `emulator-5554\tdevice transport_id:1\n`,
 			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
 			[]string{"--app", "com.example.other"},
-			"no app matches --app com.example.other on emulator-5554\n" +
+			"no app matches --app com.example.other on emulator-5554; check --device, --app and ANDROID_SERIAL against the devices below\n" +
 				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]",
+			"no_target",
+		},
+		{
+			"app filter typo beside a device without apps",
+			header + `emulator-5554\tdevice transport_id:1\nemulator-5556\tdevice transport_id:3\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`, "emulator-5556": `No receivers found\n`},
+			[]string{"--app", "com.example.debgu"},
+			"no app matches --app com.example.debgu on emulator-5554; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]\n" +
+				"  device \"emulator-5556\": ready; install a debug build that includes com.duckduckgo:android-quack",
+			"no_target",
+		},
+		{
+			"app filter typo beside an unauthorized device",
+			header + `emulator-5554\tdevice transport_id:1\nR58M12345\tunauthorized transport_id:2\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
+			[]string{"--app", "com.example.nope"},
+			"no app matches --app com.example.nope on emulator-5554; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]\n" +
+				"  device \"R58M12345\": unauthorized; accept the USB debugging prompt on the device",
 			"no_target",
 		},
 	}
@@ -432,7 +491,15 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 		for _, command := range [][]string{{"list"}, {"run", "app.greet"}} {
 			t.Run(tc.name+"/"+command[0], func(t *testing.T) {
 				fakeADB(t, tc.listing, tc.apps)
-				args := append(append([]string{}, command...), tc.args...)
+				t.Setenv(android.SerialEnvironment, "")
+				args := append([]string{}, command...)
+				for _, arg := range tc.args {
+					if name, value, ok := strings.Cut(arg, "="); ok {
+						t.Setenv(name, value)
+					} else {
+						args = append(args, arg)
+					}
+				}
 				var stdout, stderr bytes.Buffer
 
 				status := run(context.Background(), args, &stdout, &stderr)
@@ -473,15 +540,6 @@ func TestTargetProblemDiagnostics(t *testing.T) {
 				},
 			},
 			"multiple targets match; select one with --device SERIAL and --app PACKAGE\n  --device \"phone\" --app \"com.example.debug\"",
-		},
-		{
-			"environment device filter",
-			domain.TargetError{
-				Code:         domain.NoTarget,
-				Serial:       "R58M12345",
-				SerialSource: "ANDROID_SERIAL",
-			},
-			"no device matches ANDROID_SERIAL=R58M12345\n  device filter \"R58M12345\" from ANDROID_SERIAL",
 		},
 	}
 	for _, tc := range cases {

@@ -6,6 +6,7 @@ package troubleshoot
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 )
@@ -38,7 +39,10 @@ func Headline(problem *domain.TargetError) string {
 	case domain.OfflineDevice:
 		return are("offline")
 	case domain.FailedDeviceQuery:
-		return "couldn't query " + on()
+		if slices.ContainsFunc(blocked, func(d domain.Device) bool { return d.Problem != "" }) {
+			return "couldn't query " + on()
+		}
+		return are("not ready")
 	case domain.NoApp:
 		return "no app with Quack found on " + on()
 	case domain.NoTarget:
@@ -66,6 +70,8 @@ func Advice(problem *domain.TargetError) string {
 		return "try adb kill-server"
 	case domain.NoDevices:
 		return "start an emulator or connect a phone with USB debugging on"
+	case domain.NoTarget:
+		return "check --device, --app and ANDROID_SERIAL against the devices below"
 	case domain.AmbiguousTarget:
 		return "select one with --device SERIAL and --app PACKAGE"
 	default:
@@ -73,8 +79,10 @@ func Advice(problem *domain.TargetError) string {
 	}
 }
 
-// DeviceFix tells how to make device offer an app matching pkg. It is empty
-// when the device already offers one or when only the filter excludes it.
+// DeviceFix tells how to make device offer an app matching pkg. A device that
+// discovery could not query shows its Problem; one in an unmodeled state gets
+// generic advice. It is empty when the device already offers a matching app or
+// when only the filter excludes it.
 func DeviceFix(device domain.Device, pkg string) string {
 	switch device.Blocker(pkg) {
 	case domain.UnauthorizedDevice:
@@ -85,7 +93,7 @@ func DeviceFix(device domain.Device, pkg string) string {
 		if device.Problem != "" {
 			return device.Problem
 		}
-		return "reconnect it, or restart adb with adb kill-server"
+		return "wait for it to boot into Android, or check its USB connection and permissions"
 	case domain.NoApp:
 		return "install a debug build that includes com.duckduckgo:android-quack"
 	default:

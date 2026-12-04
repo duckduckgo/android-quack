@@ -518,7 +518,7 @@ func TestDiscoveryMapsNonreadyADBStatesWithoutQueryingThem(t *testing.T) {
 	client := adbFixture(t)
 	t.Setenv(
 		"QUACK_TEST_DEVICES",
-		"List of devices attached\noff offline\nlocked unauthorized\npermissions no permissions (user in plugdev group)\nboot bootloader\nrecover recovery\nside sideload\nunknown future-status",
+		"List of devices attached\noff offline\nlocked unauthorized\npermissions no permissions (user in plugdev group); see [http://developer.android.com/tools/device.html] usb:1-1 transport_id:3\nboot bootloader\nrecover recovery usb:1-2 transport_id:4\nside sideload\nunknown future-status",
 	)
 
 	devices, err := client.Discover(context.Background())
@@ -536,22 +536,27 @@ func TestDiscoveryMapsNonreadyADBStatesWithoutQueryingThem(t *testing.T) {
 		{
 			Serial: "permissions",
 			State:  domain.DeviceUnavailable,
+			Status: "no permissions (user in plugdev group); see [http://developer.android.com/tools/device.html]",
 		},
 		{
 			Serial: "boot",
 			State:  domain.DeviceUnavailable,
+			Status: "bootloader",
 		},
 		{
 			Serial: "recover",
 			State:  domain.DeviceUnavailable,
+			Status: "recovery",
 		},
 		{
 			Serial: "side",
 			State:  domain.DeviceUnavailable,
+			Status: "sideload",
 		},
 		{
 			Serial: "unknown",
 			State:  domain.DeviceUnavailable,
+			Status: "future-status",
 		},
 	}, devices)
 }

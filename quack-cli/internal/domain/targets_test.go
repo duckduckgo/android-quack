@@ -203,11 +203,25 @@ func TestSelectTargetNamesTheCommonestBlocker(t *testing.T) {
 			[]string{"broken"},
 		},
 		{
-			"ties break blocked devices before an app filter",
+			"an app filter mismatch outranks a blocked device",
 			[]domain.Device{ready("phone", "com.example.one"), offline},
 			"", "com.example.missing",
-			domain.OfflineDevice,
-			[]string{"asleep"},
+			domain.NoTarget,
+			[]string{"phone"},
+		},
+		{
+			"an app filter mismatch outranks more common blockers",
+			[]domain.Device{ready("phone", "com.example.debug"), ready("bare"), unauthorized, unauthorized},
+			"", "com.example.debgu",
+			domain.NoTarget,
+			[]string{"phone"},
+		},
+		{
+			"a device filter naming a blocked device reports its blocker",
+			[]domain.Device{unauthorized, ready("phone", "com.example.one")},
+			"locked", "",
+			domain.UnauthorizedDevice,
+			[]string{"locked"},
 		},
 		{
 			"device filter ignores other devices",

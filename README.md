@@ -203,7 +203,7 @@ The path points to the project containing `.quack/`. An explicit `--project` or 
 
 ### Troubleshooting
 
-When Quack can't find a target, `quack run` and `quack list` name the problem and list each device with its fix. With `--output json`, the error's `code` tells you which case it is. With several devices, Quack reports the most common problem.
+When Quack can't find a target, `quack run` and `quack list` name the problem and list each device with its fix. With `--output json`, the error's `code` tells you which case it is. With several devices, Quack reports the most common problem. If `--app` rules out a device that has Quack apps, Quack reports `no_target` instead, because a typo in the filter is the likelier mistake. `quack devices` reports `adb_missing` and `adb_failed` the same way.
 
 | Message | `code` | Fix |
 | --- | --- | --- |
@@ -212,9 +212,9 @@ When Quack can't find a target, `quack run` and `quack list` name the problem an
 | `no devices found` | `no_devices` | Start an emulator or connect a phone with USB debugging on. |
 | `<device> is unauthorized` | `device_unauthorized` | Accept the USB debugging prompt on the device. |
 | `<device> is offline` | `device_offline` | Reconnect it, or restart adb with `adb kill-server`. |
-| `couldn't query <device>` | `device_query_failed` | Check the error shown for the device. |
+| `couldn't query <device>`, `<device> is not ready` | `device_query_failed` | When adb answered with an error, the device line shows it. When the device is in another adb state, such as `recovery` or `no permissions`, wait for it to boot into Android, or check its USB connection and permissions. |
 | `no app with Quack found on <device>` | `no_app` | Install a debug build that includes `com.duckduckgo:android-quack`. |
-| `no device matches --device <serial>`, `no app matches --app <package> on <device>` | `no_target` | Check `--device`, `--app`, and `ANDROID_SERIAL` against the devices listed. |
+| `no device matches --device <serial>`, `no device matches ANDROID_SERIAL=<serial>`, `no app matches --app <package> on <device>` | `no_target` | Check `--device`, `--app`, and `ANDROID_SERIAL` against the devices listed. |
 | `multiple targets match` | `ambiguous_target` | Pick one with `--device` and `--app`. |
 
 ## Releasing

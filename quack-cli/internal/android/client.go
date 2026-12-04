@@ -75,7 +75,8 @@ func (c Client) command(ctx context.Context, args ...string) (string, error) {
 // Discover lists connected devices, including unavailable states, and queries
 // ready devices for their model and Quack receiver packages concurrently. ADB
 // device, offline, and unauthorized states become DeviceReady, DeviceOffline, and
-// DeviceUnauthorized. All other states become DeviceUnavailable and are not
+// DeviceUnauthorized. All other states, such as recovery or "no permissions
+// (...)", become DeviceUnavailable with the ADB state text as Status and are not
 // queried for model or apps. A ready device whose query fails becomes
 // DeviceUnavailable with its Problem set, so one faulty device does not hide the
 // others. A failed device listing returns an Error whose cause is a
@@ -176,25 +177,38 @@ func parseDevices(output string) ([]domain.Device, error) {
 		if !header || len(fields) < 2 || !validSerial(fields[0]) || seen[fields[0]] {
 			return nil, fmt.Errorf("malformed adb device listing: %q", line)
 		}
-		state := domain.DeviceUnavailable
-		switch fields[1] {
+		device := domain.Device{Serial: fields[0]}
+		switch status := deviceStatus(fields[1:]); status {
 		case "device":
-			state = domain.DeviceReady
+			device.State = domain.DeviceReady
 		case "offline":
-			state = domain.DeviceOffline
+			device.State = domain.DeviceOffline
 		case "unauthorized":
-			state = domain.DeviceUnauthorized
+			device.State = domain.DeviceUnauthorized
+		default:
+			device.State = domain.DeviceUnavailable
+			device.Status = status
 		}
-		devices = append(devices, domain.Device{
-			Serial: fields[0],
-			State:  state,
-		})
+		devices = append(devices, device)
 		seen[fields[0]] = true
 	}
 	if !header {
 		return nil, errors.New("adb did not return a device listing")
 	}
 	return devices, nil
+}
+
+var deviceProperty = regexp.MustCompile(`^[a-z_]+:`)
+
+// deviceStatus joins the state words of an adb device line, which can span
+// several fields as in "no permissions (...)", up to the first key:value
+// property such as usb:1-1.
+func deviceStatus(fields []string) string {
+	end := slices.IndexFunc(fields, deviceProperty.MatchString)
+	if end < 0 {
+		end = len(fields)
+	}
+	return strings.Join(fields[:end], " ")
 }
 
 var activityName = regexp.MustCompile(`^[A-Za-z_.$][A-Za-z0-9_.$]*$`)

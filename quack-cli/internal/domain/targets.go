@@ -22,11 +22,14 @@ const (
 
 // Device contains discovery facts. Model and Packages describe ready devices.
 // Problem explains why discovery could not query a device that was otherwise
-// available; such a device is not ready. Its zero value is nonready. The creator
-// owns Packages; SelectTarget copies collections retained in a selection error.
+// available; such a device is not ready. Status is the adapter's own word for a
+// nonready state that DeviceState does not model, such as "recovery", for
+// people to read. Its zero value is nonready. The creator owns Packages;
+// SelectTarget copies collections retained in a selection error.
 type Device struct {
 	Serial   string
 	State    DeviceState
+	Status   string
 	Model    string
 	Packages []string
 	Problem  string
@@ -65,13 +68,13 @@ const (
 )
 
 // blockerOrder ranks device blockers by the order a user should fix them.
-// SelectTarget breaks ties between equally common blockers with it.
+// SelectTarget breaks ties between equally common blockers with it. NoTarget is
+// absent because an app filter mismatch outranks every device blocker.
 var blockerOrder = []TargetErrorCode{
 	UnauthorizedDevice,
 	OfflineDevice,
 	FailedDeviceQuery,
 	NoApp,
-	NoTarget,
 }
 
 // Blocker reports why the device offers no app matching pkg, or "" when it
@@ -145,10 +148,12 @@ func (e *TargetError) Blocked() []Device {
 // SelectTarget selects exactly one discovered app on a device whose state is
 // DeviceReady. Empty serial and pkg omit their respective filters. Other values
 // match exactly; they never invent an app absent from discovery. Failures return
-// a TargetError and an empty target. With no devices the code is NoDevices; when
-// the serial filter matches no device it is NoTarget. Otherwise the code is the
-// most common Blocker among matching devices, with ties broken in fix order:
-// UnauthorizedDevice, OfflineDevice, FailedDeviceQuery, NoApp, NoTarget.
+// a TargetError and an empty target. With no devices the code is NoDevices. The
+// code is NoTarget when the serial filter matches no device, or when the app
+// filter excludes the apps of any matching ready device, because a filter typo
+// is the likeliest mistake then. Otherwise the code is the most common Blocker
+// among matching devices, with ties broken in fix order: UnauthorizedDevice,
+// OfflineDevice, FailedDeviceQuery, NoApp.
 // This function reads no environmental state. Do not mutate devices or their
 // package slices during selection.
 func SelectTarget(devices []Device, serial string, pkg string) (Target, error) {
@@ -186,7 +191,7 @@ func SelectTarget(devices []Device, serial string, pkg string) (Target, error) {
 		problem.Code = AmbiguousTarget
 	case len(devices) == 0:
 		problem.Code = NoDevices
-	case !matched:
+	case !matched || blockers[NoTarget] > 0:
 		problem.Code = NoTarget
 	default:
 		for _, blocker := range blockerOrder {
