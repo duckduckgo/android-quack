@@ -1,4 +1,4 @@
-module github.com/duckduckgo/quack/quack-cli
+module github.com/duckduckgo/android-quack/quack-cli
 
 go 1.27.4
 

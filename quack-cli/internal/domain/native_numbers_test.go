@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

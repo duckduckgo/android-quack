@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 )
 
 type deviceOutput struct {

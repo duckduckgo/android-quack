@@ -11,7 +11,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 )
 
 // Runner prepares invocations and runs them with shared lifecycle policy.

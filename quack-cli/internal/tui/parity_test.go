@@ -11,8 +11,8 @@ import (
 	"charm.land/bubbletea/v2"
 	"github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

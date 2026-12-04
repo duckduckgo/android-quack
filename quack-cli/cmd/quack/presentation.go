@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/config"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/recipe"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/config"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/recipe"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 )
 
 type presentation struct {

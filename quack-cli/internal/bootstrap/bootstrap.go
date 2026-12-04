@@ -6,11 +6,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/android"
-	"github.com/duckduckgo/quack/quack-cli/internal/config"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/recipe"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/android"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/config"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/recipe"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 )
 
 // New wires a runner with Android transport and configured local recipes.

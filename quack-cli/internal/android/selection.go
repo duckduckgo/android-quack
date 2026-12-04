@@ -1,6 +1,6 @@
 package android
 
-import "github.com/duckduckgo/quack/quack-cli/internal/domain"
+import "github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 
 // SerialEnvironment names Android's host device-selection variable.
 const SerialEnvironment = "ANDROID_SERIAL"

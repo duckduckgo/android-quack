@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 )
 
 const usage = `Usage: quack COMMAND [options] [arguments]

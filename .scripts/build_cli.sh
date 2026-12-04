@@ -46,7 +46,7 @@ function package {
 }
 
 binary=quack
-(cd quack-cli && go run "$goLicenses" report "./cmd/$binary" --ignore github.com/duckduckgo/quack/quack-cli --template "../$noticesTemplate") >"$work/$binary-notices.md"
+(cd quack-cli && go run "$goLicenses" report "./cmd/$binary" --ignore github.com/duckduckgo/android-quack/quack-cli --template "../$noticesTemplate") >"$work/$binary-notices.md"
 
 build "$binary" darwin arm64 "$work/$binary-darwin-arm64"
 build "$binary" darwin amd64 "$work/$binary-darwin-amd64"

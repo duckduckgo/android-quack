@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 	"github.com/stretchr/testify/require"
 )
 
