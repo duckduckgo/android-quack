@@ -433,6 +433,10 @@ func TestADBProcess(t *testing.T) {
 		}
 		fmt.Println("com.example.app/.Wake\ncom.example.app/.OtherWake")
 	case "-s ready shell am broadcast -a com.duckduckgo.quack.WAKE -p com.example.app --include-stopped-packages":
+		if reply := os.Getenv("QUACK_TEST_WAKE_REPLY"); reply != "" {
+			fmt.Println(reply)
+			break
+		}
 		fmt.Println("Broadcast completed: result=0")
 	case "-s ready shell cmd package query-activities --components --user current -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.app":
 		fmt.Println(os.Getenv("QUACK_TEST_LAUNCHERS"))
@@ -595,6 +599,35 @@ func TestOpenReportsActivityFailure(t *testing.T) {
 	require.ErrorAs(t, err, &problem)
 	assert.Equal(t, "open app", problem.Op)
 	assert.EqualError(t, problem.Cause, "Error: activity unavailable")
+}
+
+func TestOpenAcceptsComponentNamesContainingFailureWords(t *testing.T) {
+	client := adbFixture(t)
+	t.Setenv("QUACK_TEST_LAUNCHERS", "com.example.app/.Main")
+	t.Setenv("QUACK_TEST_OPEN_REPLY", "Starting: Intent { cmp=com.example.app/.ErrorExceptionActivity }\nStatus: ok")
+
+	err := client.Open(context.Background(), domain.Target{
+		Serial:  "ready",
+		Package: "com.example.app",
+	})
+
+	require.NoError(t, err)
+}
+
+func TestDescribeReportsWakeFailure(t *testing.T) {
+	client := adbFixture(t)
+	t.Setenv("QUACK_TEST_WAKE_REPLY", "Broadcasting: Intent { act=com.duckduckgo.quack.WAKE }\n"+
+		"Exception occurred while executing 'broadcast':\njava.lang.SecurityException: denied")
+
+	_, err := client.Describe(context.Background(), domain.Target{
+		Serial:  "ready",
+		Package: "com.example.app",
+	})
+
+	var problem *android.Error
+	require.ErrorAs(t, err, &problem)
+	assert.Equal(t, "wake app", problem.Op)
+	assert.Contains(t, problem.Cause.Error(), "SecurityException")
 }
 
 func TestOpenQuotesNestedLauncherClass(t *testing.T) {
