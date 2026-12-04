@@ -48,11 +48,11 @@ mavenPublishing {
     name = "Quack"
     description = "Actions for Android apps that a CLI calls over adb."
     inceptionYear = "2026"
-    url = "https://github.com/duckduckgo/quack"
+    url = "https://github.com/duckduckgo/android-quack"
     licenses {
       license {
         name = "Apache License, Version 2.0"
-        url = "https://github.com/duckduckgo/quack/blob/trunk/LICENSE.md"
+        url = "https://github.com/duckduckgo/android-quack/blob/trunk/LICENSE.md"
         distribution = "repo"
       }
     }
@@ -64,9 +64,9 @@ mavenPublishing {
       }
     }
     scm {
-      url = "https://github.com/duckduckgo/quack"
-      connection = "scm:git:git://github.com/duckduckgo/quack.git"
-      developerConnection = "scm:git:ssh://git@github.com/duckduckgo/quack.git"
+      url = "https://github.com/duckduckgo/android-quack"
+      connection = "scm:git:git://github.com/duckduckgo/android-quack.git"
+      developerConnection = "scm:git:ssh://git@github.com/duckduckgo/android-quack.git"
     }
   }
 }

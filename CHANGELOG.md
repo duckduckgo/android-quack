@@ -11,4 +11,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release.
 
-[Unreleased]: https://github.com/duckduckgo/quack/commits/trunk
+[Unreleased]: https://github.com/duckduckgo/android-quack/commits/trunk
