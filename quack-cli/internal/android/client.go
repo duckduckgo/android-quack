@@ -386,6 +386,9 @@ func activityManagerFailure(output string) error {
 	return nil
 }
 
+// withApp wakes and connects to the target's Quack server, completes the hello
+// within the startup budget, and runs exchange while a watchdog keeps the app
+// in the foreground. It closes the connection before returning.
 func (c Client) withApp(
 	ctx context.Context,
 	target domain.Target,
@@ -403,53 +406,13 @@ func (c Client) withApp(
 	}
 	startup, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	// Include stopped packages so a force-stopped app can start without opening UI.
-	wake, err := c.command(
-		startup,
-		"-s",
-		target.Serial,
-		"shell",
-		"am broadcast -a com.duckduckgo.quack.WAKE -p "+target.Package+" --include-stopped-packages",
-	)
+	user, err := c.wakeApp(startup, target)
 	if err != nil {
-		return fail("wake app", err)
+		return err
 	}
-	if err := activityManagerFailure(wake); err != nil {
-		return fail("wake app", err)
-	}
-	user, err := c.command(startup, "-s", target.Serial, "shell", "cmd activity get-current-user")
+	conn, err := connectWithRetry(startup, target, target.Package+".quack."+user)
 	if err != nil {
-		return fail("read current user", err)
-	}
-	if _, err = strconv.ParseUint(user, 10, 32); err != nil {
-		return fail("read current user", errors.New("adb returned an invalid user id"))
-	}
-	address, err := adbServerAddress()
-	if err != nil {
-		return fail("configure ADB server", err)
-	}
-	var conn net.Conn
-	for {
-		conn, err = connectApp(startup, address, target.Serial, target.Package+".quack."+user)
-		if err == nil {
-			break
-		}
-		var problem *Error
-		var rejected *serviceRejection
-		if !errors.As(err, &problem) || problem.Op != "connect app" || !errors.As(err, &rejected) {
-			if problem != nil {
-				problem.Target = target
-				return problem
-			}
-			return fail("connect ADB server", err)
-		}
-		timer := time.NewTimer(50 * time.Millisecond)
-		select {
-		case <-startup.Done():
-			timer.Stop()
-			return fail("wait for app startup", startup.Err())
-		case <-timer.C:
-		}
+		return err
 	}
 	defer conn.Close()
 	canceled := make(chan struct{})
@@ -463,9 +426,102 @@ func (c Client) withApp(
 		}
 	}()
 	reader := bufio.NewReader(conn)
-	// The startup deadline also bounds a server which connects but never says hello.
-	startupDeadline, _ := startup.Deadline()
-	if err := conn.SetReadDeadline(startupDeadline); err != nil {
+	appVersion, err := awaitHello(ctx, startup, conn, reader, target)
+	if err != nil {
+		return err
+	}
+	cancel()
+	if err := ctx.Err(); err != nil {
+		return fail("communicate with app", err)
+	}
+	defer c.startWatchdog(ctx, target)()
+	err = exchange(conn, reader, appVersion)
+	if err != nil && ctx.Err() != nil {
+		return fail("communicate with app", ctx.Err())
+	}
+	return err
+}
+
+// wakeApp broadcasts the Quack wake intent, including stopped packages so a
+// force-stopped app can start without opening UI, and returns the current
+// Android user ID.
+func (c Client) wakeApp(ctx context.Context, target domain.Target) (string, error) {
+	fail := func(op string, cause error) (string, error) {
+		return "", &Error{Op: op, Target: target, Cause: cause}
+	}
+	wake, err := c.command(
+		ctx,
+		"-s",
+		target.Serial,
+		"shell",
+		"am broadcast -a com.duckduckgo.quack.WAKE -p "+target.Package+" --include-stopped-packages",
+	)
+	if err != nil {
+		return fail("wake app", err)
+	}
+	if err := activityManagerFailure(wake); err != nil {
+		return fail("wake app", err)
+	}
+	user, err := c.command(ctx, "-s", target.Serial, "shell", "cmd activity get-current-user")
+	if err != nil {
+		return fail("read current user", err)
+	}
+	if _, err = strconv.ParseUint(user, 10, 32); err != nil {
+		return fail("read current user", errors.New("adb returned an invalid user id"))
+	}
+	return user, nil
+}
+
+// connectWithRetry connects to the app's abstract socket through the ADB
+// server. Sockets the app has not opened yet are retried every 50 ms until ctx
+// ends; other failures return immediately.
+func connectWithRetry(ctx context.Context, target domain.Target, socket string) (net.Conn, error) {
+	fail := func(op string, cause error) (net.Conn, error) {
+		return nil, &Error{Op: op, Target: target, Cause: cause}
+	}
+	address, err := adbServerAddress()
+	if err != nil {
+		return fail("configure ADB server", err)
+	}
+	for {
+		conn, err := connectApp(ctx, address, target.Serial, socket)
+		if err == nil {
+			return conn, nil
+		}
+		var problem *Error
+		var rejected *serviceRejection
+		if !errors.As(err, &problem) || problem.Op != "connect app" || !errors.As(err, &rejected) {
+			if problem != nil {
+				problem.Target = target
+				return nil, problem
+			}
+			return fail("connect ADB server", err)
+		}
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return fail("wait for app startup", ctx.Err())
+		case <-timer.C:
+		}
+	}
+}
+
+// awaitHello reads and validates the server hello before the startup deadline,
+// which also bounds a server that connects but never says hello. It returns
+// the advertised app version and clears the deadline for the exchange.
+func awaitHello(
+	ctx context.Context,
+	startup context.Context,
+	conn net.Conn,
+	reader *bufio.Reader,
+	target domain.Target,
+) (string, error) {
+	fail := func(op string, cause error) (string, error) {
+		return "", &Error{Op: op, Target: target, Cause: cause}
+	}
+	deadline, _ := startup.Deadline()
+	if err := conn.SetReadDeadline(deadline); err != nil {
 		return fail("set startup deadline", err)
 	}
 	hello, err := protocol.ReadFrame(reader)
@@ -482,39 +538,37 @@ func (c Client) withApp(
 	if err := conn.SetReadDeadline(time.Time{}); err != nil {
 		return fail("clear startup deadline", err)
 	}
-	cancel()
-	if err := ctx.Err(); err != nil {
-		return fail("communicate with app", err)
-	}
-	watchdogContext, stopWatchdog := context.WithCancel(ctx)
-	watchdogDone := make(chan struct{})
+	return appVersion, nil
+}
+
+// startWatchdog starts the Quack foreground service if the exchange outlasts
+// three seconds, so Android keeps the app alive. Keeping the app alive is best
+// effort; the app's reply still decides the outcome. The returned function stops
+// the watchdog and waits for it to finish.
+func (c Client) startWatchdog(ctx context.Context, target domain.Target) func() {
+	watchdog, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
 	go func() {
-		defer close(watchdogDone)
+		defer close(done)
 		timer := time.NewTimer(3 * time.Second)
 		defer timer.Stop()
 		select {
-		case <-watchdogContext.Done():
+		case <-watchdog.Done():
 			return
 		case <-timer.C:
 		}
-		// Keeping the app alive is best effort; its reply still decides the outcome.
 		_, _ = c.command(
-			watchdogContext,
+			watchdog,
 			"-s",
 			target.Serial,
 			"shell",
 			"am start-foreground-service -n "+target.Package+"/com.duckduckgo.quack.android.QuackService",
 		)
 	}()
-	defer func() {
-		stopWatchdog()
-		<-watchdogDone
-	}()
-	err = exchange(conn, reader, appVersion)
-	if err != nil && ctx.Err() != nil {
-		return fail("communicate with app", ctx.Err())
+	return func() {
+		stop()
+		<-done
 	}
-	return err
 }
 
 func connectApp(ctx context.Context, address string, serial string, socket string) (net.Conn, error) {
