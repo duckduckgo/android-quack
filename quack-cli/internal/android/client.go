@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -67,11 +68,13 @@ func (c Client) command(ctx context.Context, args ...string) (string, error) {
 }
 
 // Discover lists connected devices, including unavailable states, and queries
-// ready devices for their model and Quack receiver packages. Any failed query
-// returns an error rather than a misleading partial discovery result. ADB device,
-// offline, and unauthorized states become DeviceReady, DeviceOffline, and
+// ready devices for their model and Quack receiver packages concurrently. ADB
+// device, offline, and unauthorized states become DeviceReady, DeviceOffline, and
 // DeviceUnauthorized. All other states become DeviceUnavailable and are not
-// queried for model or apps. Returned collections belong to the caller.
+// queried for model or apps. A ready device whose query fails becomes
+// DeviceUnavailable with its Problem set, so one faulty device does not hide the
+// others. A failed device listing or cancellation returns an error. Returned
+// collections belong to the caller.
 func (c Client) Discover(ctx context.Context) ([]domain.Device, error) {
 	output, err := c.command(ctx, "devices", "-l")
 	if err != nil {
@@ -87,42 +90,56 @@ func (c Client) Discover(ctx context.Context) ([]domain.Device, error) {
 			Cause: err,
 		}
 	}
+	var queries sync.WaitGroup
 	for i := range devices {
 		d := &devices[i]
 		if d.State != domain.DeviceReady {
 			continue
 		}
-		d.Model, err = c.command(ctx, "-s", d.Serial, "shell", "getprop ro.product.model")
-		if err != nil {
-			return nil, &Error{
-				Op: "read model",
-				Target: domain.Target{
-					Serial: d.Serial,
-				},
-				Cause: err,
+		queries.Go(func() {
+			if err := c.queryDevice(ctx, d); err != nil {
+				*d = domain.Device{
+					Serial:  d.Serial,
+					State:   domain.DeviceUnavailable,
+					Problem: err.Error(),
+				}
 			}
-		}
-		output, err = c.command(
-			ctx,
-			"-s",
-			d.Serial,
-			"shell",
-			"cmd package query-receivers --components --user current -a com.duckduckgo.quack.WAKE",
-		)
-		if err == nil {
-			d.Packages, err = parsePackages(output)
-		}
-		if err != nil {
-			return nil, &Error{
-				Op: "discover apps",
-				Target: domain.Target{
-					Serial: d.Serial,
-				},
-				Cause: err,
-			}
+		})
+	}
+	queries.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, &Error{
+			Op:    "discover devices",
+			Cause: err,
 		}
 	}
 	return devices, nil
+}
+
+// queryDevice fills the model and Quack receiver packages of a ready device.
+func (c Client) queryDevice(ctx context.Context, d *domain.Device) error {
+	target := domain.Target{Serial: d.Serial}
+	model, err := c.command(ctx, "-s", d.Serial, "shell", "getprop ro.product.model")
+	if err != nil {
+		return &Error{Op: "read model", Target: target, Cause: err}
+	}
+	output, err := c.command(
+		ctx,
+		"-s",
+		d.Serial,
+		"shell",
+		"cmd package query-receivers --components --user current -a com.duckduckgo.quack.WAKE",
+	)
+	var packages []string
+	if err == nil {
+		packages, err = parsePackages(output)
+	}
+	if err != nil {
+		return &Error{Op: "discover apps", Target: target, Cause: err}
+	}
+	d.Model = model
+	d.Packages = packages
+	return nil
 }
 
 func parseDevices(output string) ([]domain.Device, error) {

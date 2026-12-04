@@ -81,6 +81,9 @@ func diagnostic(err error) string {
 	}
 	for _, device := range problem.Devices {
 		message += fmt.Sprintf("\n  device %q: %s; apps %q", device.Serial, device.State, device.Packages)
+		if device.Problem != "" {
+			message += "; " + device.Problem
+		}
 	}
 	return message
 }
