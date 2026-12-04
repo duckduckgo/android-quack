@@ -2,16 +2,6 @@
 
 Develop the Go CLI, TUI, and recipe runtime here on trunk. Coordinate Kotlin changes when the protocol changes.
 
-## Before changing the CLI
-
-1. Read [the design](../docs/redesign/design.md) and [glossary](../GLOSSARY.md).
-2. Find the current milestone in [the roadmap](../docs/redesign/milestones.md). Implement its scope and necessary foundations; record later decisions at their designated milestone.
-3. Check [the feature inventory](../docs/redesign/features.md) for existing behavior affected by the change. Preserve capabilities or record the agreed replacement.
-
-For package moves, new dependencies, or interface changes, follow the design's
-[Go package ownership](../docs/redesign/design.md#go-package-ownership) guidance.
-It defines dependency direction, interface placement, and file organization.
-
 ## Design rules
 
 - Construct trusted domain values through validation. Keep incomplete input distinct from a prepared invocation. Define behavior for values created without constructors and enforce validity at the owning interface.
@@ -26,10 +16,7 @@ It defines dependency direction, interface placement, and file organization.
 
 ## Tests and documentation
 
-- Before implementing behavior or changing tests, fixtures, or helpers, read [the testing rules](../docs/redesign/testing.md).
-- For Go, Kotlin, Python, or TypeScript source, Kotlin build scripts, or changes to prose, help, or comments, read [the writing rules](../docs/redesign/writing.md).
-- Update the authoritative contract and affected examples with behavioral changes. Keep future design in the roadmap, current behavior in user-facing documentation, and vocabulary in the glossary.
-- Finish a milestone when its acceptance criteria pass. Update its status and relevant feature rows; list unresolved questions.
+- Update the authoritative contract and affected examples with behavioral changes. Keep current behavior in user-facing documentation.
 
 ## Build and test
 
