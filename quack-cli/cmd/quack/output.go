@@ -12,6 +12,7 @@ type deviceOutput struct {
 	State    domain.DeviceState `json:"state"`
 	Model    string             `json:"model"`
 	Packages []string           `json:"packages"`
+	Problem  string             `json:"problem,omitempty"`
 }
 
 type parameterOutput struct {

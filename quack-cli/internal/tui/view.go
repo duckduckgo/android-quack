@@ -404,7 +404,9 @@ func (m *model) pickerRows() ([]pickRow, int) {
 		if device.Model != "" {
 			row.label = device.Model + " · " + device.Serial
 		}
-		if device.State != domain.DeviceReady {
+		if device.Problem != "" {
+			row.note = "query failed"
+		} else if device.State != domain.DeviceReady {
 			row.note = string(device.State)
 		} else if len(packages) == 0 {
 			row.note = "no quack-enabled app"

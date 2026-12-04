@@ -176,6 +176,7 @@ func (p presentation) devices(devices []domain.Device) error {
 				d.State,
 				d.Model,
 				packages,
+				d.Problem,
 			})
 		}
 		return writeJSON(p.stdout, struct {
@@ -193,6 +194,11 @@ func (p presentation) devices(devices []domain.Device) error {
 	for _, d := range devices {
 		if _, err := fmt.Fprintf(p.stdout, "%s\t%s\t%s\n", d.Serial, d.State, d.Model); err != nil {
 			return err
+		}
+		if d.Problem != "" {
+			if _, err := fmt.Fprintf(p.stdout, "  problem: %s\n", d.Problem); err != nil {
+				return err
+			}
 		}
 		packages := slices.Clone(d.Packages)
 		slices.Sort(packages)

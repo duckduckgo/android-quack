@@ -21,13 +21,15 @@ const (
 )
 
 // Device contains discovery facts. Model and Packages describe ready devices.
-// Its zero value is nonready. The creator owns Packages; SelectTarget copies
-// collections retained in a selection error.
+// Problem explains why discovery could not query a device that was otherwise
+// available; such a device is not ready. Its zero value is nonready. The creator
+// owns Packages; SelectTarget copies collections retained in a selection error.
 type Device struct {
 	Serial   string
 	State    DeviceState
 	Model    string
 	Packages []string
+	Problem  string
 }
 
 // Target identifies an app on one device. Its zero value is incomplete.

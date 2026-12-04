@@ -48,16 +48,25 @@ func TestDiscoveryIncludesUnavailableDevicesAndDeduplicatesApps(t *testing.T) {
 	}, devices)
 }
 
-func TestDiscoveryRejectsFailedPackageQuery(t *testing.T) {
+func TestDiscoveryReportsFailedPackageQueryOnItsDevice(t *testing.T) {
 	client := adbFixture(t)
+	t.Setenv("QUACK_TEST_DEVICES", "List of devices attached\nready device\nhealthy device")
 	t.Setenv("QUACK_TEST_PACKAGES_FAIL", "1")
 
 	devices, err := client.Discover(context.Background())
 
-	var problem *android.Error
-	require.ErrorAs(t, err, &problem)
-	assert.Equal(t, "discover apps", problem.Op)
-	assert.Nil(t, devices)
+	require.NoError(t, err)
+	require.Len(t, devices, 2)
+	assert.Equal(t, "ready", devices[0].Serial)
+	assert.Equal(t, domain.DeviceUnavailable, devices[0].State)
+	assert.Empty(t, devices[0].Model)
+	assert.Contains(t, devices[0].Problem, "discover apps")
+	assert.Equal(t, domain.Device{
+		Serial:   "healthy",
+		State:    domain.DeviceReady,
+		Model:    "Pixel",
+		Packages: []string{"com.example.app"},
+	}, devices[1])
 }
 
 func TestDiscoveryRejectsMalformedDeviceListing(t *testing.T) {
@@ -424,8 +433,10 @@ func TestADBProcess(t *testing.T) {
 			break
 		}
 		fmt.Println("List of devices attached\nready device product:pixel\noff offline\nlocked unauthorized")
-	case "-s ready shell getprop ro.product.model":
+	case "-s ready shell getprop ro.product.model", "-s healthy shell getprop ro.product.model":
 		fmt.Println("Pixel")
+	case "-s healthy shell cmd package query-receivers --components --user current -a com.duckduckgo.quack.WAKE":
+		fmt.Println("com.example.app/.Wake")
 	case "-s ready shell cmd package query-receivers --components --user current -a com.duckduckgo.quack.WAKE":
 		if os.Getenv("QUACK_TEST_PACKAGES_FAIL") == "1" {
 			fmt.Println("query failed")
