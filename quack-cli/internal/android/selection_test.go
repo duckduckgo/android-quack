@@ -3,8 +3,8 @@ package android_test
 import (
 	"testing"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/android"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/android"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 	"github.com/stretchr/testify/assert"
 )
 

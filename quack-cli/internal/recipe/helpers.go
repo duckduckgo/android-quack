@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/command"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/command"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 )
 
 type helperArguments struct {

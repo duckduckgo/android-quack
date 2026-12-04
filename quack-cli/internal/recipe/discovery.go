@@ -12,9 +12,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/dop251/goja"
-	"github.com/duckduckgo/quack/quack-cli/internal/config"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/config"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 )
 
 // Diagnostic identifies a declaration, module, or runtime failure with source context.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/protocol"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

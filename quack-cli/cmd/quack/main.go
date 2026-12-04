@@ -9,12 +9,12 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/bootstrap"
-	"github.com/duckduckgo/quack/quack-cli/internal/config"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/recipe"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
-	"github.com/duckduckgo/quack/quack-cli/internal/tui"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/bootstrap"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/config"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/recipe"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/tui"
 	"golang.org/x/term"
 )
 

@@ -4,14 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/recipe"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/recipe"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/config"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

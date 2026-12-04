@@ -19,9 +19,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/duckduckgo/quack/quack-cli/internal/domain"
-	"github.com/duckduckgo/quack/quack-cli/internal/protocol"
-	"github.com/duckduckgo/quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/protocol"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 )
 
 // Client uses the ADB executable at ADB, or "adb" from PATH when ADB is empty.
