@@ -123,11 +123,6 @@ func TestSelectTargetReportsNoMatchingTarget(t *testing.T) {
 			"ready",
 			"com.example.missing",
 		},
-		{
-			"missing app with unrelated offline device",
-			"",
-			"com.example.missing",
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -146,40 +141,124 @@ func TestSelectTargetReportsNoMatchingTarget(t *testing.T) {
 }
 
 func TestSelectTargetReportsNoConnectedDevices(t *testing.T) {
-	target, err := domain.SelectTarget(nil, "", "")
-
-	var problem *domain.TargetError
-	require.ErrorAs(t, err, &problem)
-	assert.Empty(t, target)
-	assert.Equal(t, domain.NoTarget, problem.Code)
-	assert.Empty(t, problem.Devices)
-}
-
-func TestSelectTargetReportsUnavailableDeviceStates(t *testing.T) {
-	devices := []domain.Device{
-		{
-			Serial: "offline",
-			State:  domain.DeviceOffline,
-		},
-		{
-			Serial: "locked",
-			State:  domain.DeviceUnauthorized,
-		},
-	}
-	cases := []string{
-		"",
-		"offline",
-		"locked",
-	}
-	for _, serial := range cases {
+	for _, serial := range []string{"", "phone"} {
 		t.Run("serial="+serial, func(t *testing.T) {
-			target, err := domain.SelectTarget(devices, serial, "")
+			target, err := domain.SelectTarget(nil, serial, "")
 
 			var problem *domain.TargetError
 			require.ErrorAs(t, err, &problem)
 			assert.Empty(t, target)
-			assert.Equal(t, domain.UnavailableTarget, problem.Code)
-			assert.Equal(t, devices, problem.Devices)
+			assert.Equal(t, domain.NoDevices, problem.Code)
+			assert.Empty(t, problem.Devices)
+		})
+	}
+}
+
+func TestSelectTargetNamesTheCommonestBlocker(t *testing.T) {
+	ready := func(serial string, packages ...string) domain.Device {
+		return domain.Device{Serial: serial, State: domain.DeviceReady, Packages: packages}
+	}
+	unauthorized := domain.Device{Serial: "locked", State: domain.DeviceUnauthorized}
+	offline := domain.Device{Serial: "asleep", State: domain.DeviceOffline}
+	failed := domain.Device{Serial: "broken", State: domain.DeviceUnavailable, Problem: "android discover apps: boom"}
+	cases := []struct {
+		name    string
+		devices []domain.Device
+		serial  string
+		pkg     string
+		want    domain.TargetErrorCode
+		blocked []string
+	}{
+		{"unauthorized", []domain.Device{unauthorized}, "", "", domain.UnauthorizedDevice, []string{"locked"}},
+		{"offline", []domain.Device{offline}, "", "", domain.OfflineDevice, []string{"asleep"}},
+		{"query failed", []domain.Device{failed}, "", "", domain.FailedDeviceQuery, []string{"broken"}},
+		{"no app", []domain.Device{ready("emulator")}, "", "", domain.NoApp, []string{"emulator"}},
+		{"no app outranks an app filter", []domain.Device{ready("emulator")}, "", "com.example.app", domain.NoApp, []string{"emulator"}},
+		{
+			"most common blocker wins",
+			[]domain.Device{unauthorized, ready("one"), ready("two")},
+			"", "",
+			domain.NoApp,
+			[]string{"one", "two"},
+		},
+		{
+			"ties break unauthorized first",
+			[]domain.Device{ready("emulator"), failed, offline, unauthorized},
+			"", "",
+			domain.UnauthorizedDevice,
+			[]string{"locked"},
+		},
+		{
+			"ties break offline before query failure",
+			[]domain.Device{ready("emulator"), failed, offline},
+			"", "",
+			domain.OfflineDevice,
+			[]string{"asleep"},
+		},
+		{
+			"ties break query failure before no app",
+			[]domain.Device{ready("emulator"), failed},
+			"", "",
+			domain.FailedDeviceQuery,
+			[]string{"broken"},
+		},
+		{
+			"an app filter mismatch outranks a blocked device",
+			[]domain.Device{ready("phone", "com.example.one"), offline},
+			"", "com.example.missing",
+			domain.NoTarget,
+			[]string{"phone"},
+		},
+		{
+			"an app filter mismatch outranks more common blockers",
+			[]domain.Device{ready("phone", "com.example.debug"), ready("bare"), unauthorized, unauthorized},
+			"", "com.example.debgu",
+			domain.NoTarget,
+			[]string{"phone"},
+		},
+		{
+			"a device filter naming a blocked device reports its blocker",
+			[]domain.Device{unauthorized, ready("phone", "com.example.one")},
+			"locked", "",
+			domain.UnauthorizedDevice,
+			[]string{"locked"},
+		},
+		{
+			"device filter ignores other devices",
+			[]domain.Device{unauthorized, unauthorized, ready("emulator")},
+			"emulator", "",
+			domain.NoApp,
+			[]string{"emulator"},
+		},
+		{
+			"app filter excludes every app",
+			[]domain.Device{ready("phone", "com.example.one")},
+			"", "com.example.missing",
+			domain.NoTarget,
+			[]string{"phone"},
+		},
+		{
+			"device filter matches nothing",
+			[]domain.Device{ready("phone", "com.example.one"), unauthorized},
+			"missing", "",
+			domain.NoTarget,
+			nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			target, err := domain.SelectTarget(tc.devices, tc.serial, tc.pkg)
+
+			var problem *domain.TargetError
+			require.ErrorAs(t, err, &problem)
+			assert.Empty(t, target)
+			assert.Equal(t, tc.want, problem.Code)
+			var blocked []string
+			for _, device := range problem.Blocked() {
+				blocked = append(blocked, device.Serial)
+			}
+			assert.Equal(t, tc.blocked, blocked)
+			assert.Equal(t, tc.devices, problem.Devices)
 		})
 	}
 }
@@ -215,14 +294,14 @@ func TestSelectionProblemOwnsItsDiscoverySnapshot(t *testing.T) {
 }
 
 func TestNonreadyStatesNeverSelectDiscoveredPackages(t *testing.T) {
-	states := []domain.DeviceState{
-		domain.DeviceOffline,
-		domain.DeviceUnauthorized,
-		domain.DeviceUnavailable,
-		"",
-		"future",
+	states := map[domain.DeviceState]domain.TargetErrorCode{
+		domain.DeviceOffline:      domain.OfflineDevice,
+		domain.DeviceUnauthorized: domain.UnauthorizedDevice,
+		domain.DeviceUnavailable:  domain.FailedDeviceQuery,
+		"":                        domain.FailedDeviceQuery,
+		"future":                  domain.FailedDeviceQuery,
 	}
-	for _, state := range states {
+	for state, code := range states {
 		t.Run(string(state), func(t *testing.T) {
 			devices := []domain.Device{
 				{
@@ -238,7 +317,7 @@ func TestNonreadyStatesNeverSelectDiscoveredPackages(t *testing.T) {
 
 			var problem *domain.TargetError
 			require.ErrorAs(t, err, &problem)
-			assert.Equal(t, domain.UnavailableTarget, problem.Code)
+			assert.Equal(t, code, problem.Code)
 			assert.Empty(t, target)
 			assert.Empty(t, problem.Candidates)
 			assert.Equal(t, devices, problem.Devices)

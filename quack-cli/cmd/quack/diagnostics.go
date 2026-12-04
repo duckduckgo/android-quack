@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/troubleshoot"
 )
 
 func argumentDiagnostic(p domain.ArgumentProblem) string {
@@ -64,25 +65,30 @@ func diagnostic(err error) string {
 	if !errors.As(err, &problem) {
 		return err.Error()
 	}
-	var message string
-	switch problem.Code {
-	case domain.AmbiguousTarget:
-		message = "multiple targets match; select one with --device SERIAL and --app PACKAGE"
-	case domain.UnavailableTarget:
-		message = "device unavailable; connect it and authorize USB debugging"
-	default:
-		message = "no target matches; connect a ready device with a Quack-enabled app and check --device and --app"
+	message := troubleshoot.Headline(problem)
+	if advice := troubleshoot.Advice(problem); advice != "" {
+		message += "; " + advice
 	}
-	if problem.SerialSource != "" {
+	if problem.Cause != nil {
+		message += "\n  " + strings.ReplaceAll(problem.Cause.Error(), "\n", "\n  ")
+	}
+	if problem.SerialSource != "" && problem.SerialSource != domain.ExplicitDeviceSource {
 		message += fmt.Sprintf("\n  device filter %q from %s", problem.Serial, problem.SerialSource)
 	}
 	for _, target := range problem.Candidates {
 		message += fmt.Sprintf("\n  --device %q --app %q", target.Serial, target.Package)
 	}
 	for _, device := range problem.Devices {
-		message += fmt.Sprintf("\n  device %q: %s; apps %q", device.Serial, device.State, device.Packages)
-		if device.Problem != "" {
-			message += "; " + device.Problem
+		state := string(device.State)
+		if device.Status != "" {
+			state = device.Status
+		}
+		message += fmt.Sprintf("\n  device %q: %s", device.Serial, state)
+		if len(device.Packages) != 0 {
+			message += fmt.Sprintf("; apps %q", device.Packages)
+		}
+		if fix := troubleshoot.DeviceFix(device, problem.Package); fix != "" {
+			message += "; " + fix
 		}
 	}
 	return message

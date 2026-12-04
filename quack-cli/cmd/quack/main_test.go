@@ -216,6 +216,19 @@ esac
  ]}`, stdout.String())
 }
 
+func TestDevicesCommandReportsMissingADB(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	var stdout, stderr bytes.Buffer
+
+	status := run(context.Background(), []string{"devices", "--output", "json"}, &stdout, &stderr)
+
+	assert.Equal(t, 1, status)
+	assert.Empty(t, stdout.String())
+	var record diagnosticOutput
+	require.NoError(t, json.Unmarshal(stderr.Bytes(), &record))
+	assert.Equal(t, "adb_missing", record.Code)
+}
+
 func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	cases := []struct {
@@ -305,32 +318,208 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 	}
 }
 
-func TestActionsCommandReportsTargetSelectionFailure(t *testing.T) {
+// fakeADB puts an adb on PATH that prints listing for `adb devices -l` and
+// answers device queries for the ready serials in apps. An empty listing
+// leaves adb off PATH.
+func fakeADB(t *testing.T, listing string, apps map[string]string) {
+	t.Helper()
 	dir := t.TempDir()
-	err := os.WriteFile(
-		filepath.Join(dir, "adb"),
-		[]byte("#!/bin/sh\nprintf 'List of devices attached\\nlocked\\tunauthorized\\n'\n"),
-		0700,
-	)
-	require.NoError(t, err)
 	t.Setenv("PATH", dir)
-	var stdout, stderr bytes.Buffer
+	if listing == "" {
+		return
+	}
+	script := "#!/bin/sh\ncase \"$*\" in\n 'devices -l') printf '" + listing + "' ;;\n"
+	for serial, receivers := range apps {
+		script += " '-s " + serial + " shell getprop ro.product.model') printf 'Pixel\\n' ;;\n"
+		script += " '-s " + serial + " shell cmd package query-receivers --components --user current -a com.duckduckgo.quack.WAKE') printf '" + receivers + "' ;;\n"
+	}
+	script += " *) echo 'error: device unauthorized' >&2; exit 1 ;;\nesac\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "adb"), []byte(script), 0700))
+}
 
-	status := run(context.Background(), []string{
-		"actions",
-		"--device",
-		"locked",
-		"--app",
-		"com.example.debug",
-	}, &stdout, &stderr)
+func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
+	const header = `List of devices attached\n`
+	cases := []struct {
+		name    string
+		listing string
+		apps    map[string]string
+		args    []string // NAME=value entries set the environment instead
+		want    string
+		code    string
+	}{
+		{
+			"adb missing",
+			"",
+			nil,
+			nil,
+			"adb not found; install Android SDK platform-tools and put adb on your PATH\n  adb devices -l: exec: \"adb\": executable file not found in $PATH",
+			"adb_missing",
+		},
+		{
+			"adb failing",
+			`* daemon not running\ngarbage\n`,
+			nil,
+			nil,
+			"couldn't list devices; try adb kill-server\n  malformed adb device listing: \"garbage\"",
+			"adb_failed",
+		},
+		{
+			"adb daemon failing",
+			`* daemon not running\nerror: cannot connect to daemon\n' >&2; exit 1; printf '`,
+			nil,
+			nil,
+			"couldn't list devices; try adb kill-server\n  adb devices -l: exit status 1: * daemon not running\n  error: cannot connect to daemon",
+			"adb_failed",
+		},
+		{
+			"no devices",
+			header,
+			nil,
+			nil,
+			"no devices found; start an emulator or connect a phone with USB debugging on",
+			"no_devices",
+		},
+		{
+			"unauthorized",
+			header + `R58M12345\tunauthorized usb:1-1 transport_id:2\n`,
+			nil,
+			nil,
+			"R58M12345 is unauthorized\n  device \"R58M12345\": unauthorized; accept the USB debugging prompt on the device",
+			"device_unauthorized",
+		},
+		{
+			"offline",
+			header + `emulator-5554\toffline transport_id:1\n`,
+			nil,
+			nil,
+			"emulator-5554 is offline\n  device \"emulator-5554\": offline; reconnect it, or restart adb with adb kill-server",
+			"device_offline",
+		},
+		{
+			"query failed",
+			header + `emulator-5554\tdevice product:sdk model:Pixel transport_id:1\n`,
+			nil,
+			nil,
+			"couldn't query emulator-5554\n  device \"emulator-5554\": unavailable; android read model [emulator-5554 ]: adb -s emulator-5554 shell getprop ro.product.model: exit status 1: error: device unauthorized",
+			"device_query_failed",
+		},
+		{
+			"device in recovery",
+			header + `emulator-5554\trecovery usb:1-1 transport_id:1\n`,
+			nil,
+			nil,
+			"emulator-5554 is not ready\n  device \"emulator-5554\": recovery; wait for it to boot into Android, or check its USB connection and permissions",
+			"device_query_failed",
+		},
+		{
+			"device without USB permissions",
+			header + `0123456789ABCDEF\tno permissions (user in plugdev group; are your udev rules wrong?); see [http://developer.android.com/tools/device.html] usb:1-1\n`,
+			nil,
+			nil,
+			"0123456789ABCDEF is not ready\n  device \"0123456789ABCDEF\": no permissions (user in plugdev group; are your udev rules wrong?); see [http://developer.android.com/tools/device.html]; wait for it to boot into Android, or check its USB connection and permissions",
+			"device_query_failed",
+		},
+		{
+			"no app",
+			header + `emulator-5554\tdevice product:sdk model:Pixel transport_id:1\n`,
+			map[string]string{"emulator-5554": `No receivers found\n`},
+			nil,
+			"no app with Quack found on emulator-5554\n  device \"emulator-5554\": ready; install a debug build that includes com.duckduckgo:android-quack",
+			"no_app",
+		},
+		{
+			"mixed devices name the commonest blocker",
+			header + `emulator-5554\tdevice transport_id:1\nemulator-5556\tdevice transport_id:3\nR58M12345\tunauthorized transport_id:2\n`,
+			map[string]string{"emulator-5554": ``, "emulator-5556": ``},
+			nil,
+			"no app with Quack found on 2 devices\n" +
+				"  device \"emulator-5554\": ready; install a debug build that includes com.duckduckgo:android-quack\n" +
+				"  device \"emulator-5556\": ready; install a debug build that includes com.duckduckgo:android-quack\n" +
+				"  device \"R58M12345\": unauthorized; accept the USB debugging prompt on the device",
+			"no_app",
+		},
+		{
+			"device filter",
+			header + `emulator-5554\tdevice transport_id:1\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
+			[]string{"--device", "R58M12345"},
+			"no device matches --device R58M12345; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]",
+			"no_target",
+		},
+		{
+			"environment device filter",
+			header + `emulator-5554\tdevice transport_id:1\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
+			[]string{"ANDROID_SERIAL=R58M12345"},
+			"no device matches ANDROID_SERIAL=R58M12345; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device filter \"R58M12345\" from ANDROID_SERIAL\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]",
+			"no_target",
+		},
+		{
+			"app filter",
+			header + `emulator-5554\tdevice transport_id:1\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
+			[]string{"--app", "com.example.other"},
+			"no app matches --app com.example.other on emulator-5554; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]",
+			"no_target",
+		},
+		{
+			"app filter typo beside a device without apps",
+			header + `emulator-5554\tdevice transport_id:1\nemulator-5556\tdevice transport_id:3\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`, "emulator-5556": `No receivers found\n`},
+			[]string{"--app", "com.example.debgu"},
+			"no app matches --app com.example.debgu on emulator-5554; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]\n" +
+				"  device \"emulator-5556\": ready; install a debug build that includes com.duckduckgo:android-quack",
+			"no_target",
+		},
+		{
+			"app filter typo beside an unauthorized device",
+			header + `emulator-5554\tdevice transport_id:1\nR58M12345\tunauthorized transport_id:2\n`,
+			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
+			[]string{"--app", "com.example.nope"},
+			"no app matches --app com.example.nope on emulator-5554; check --device, --app and ANDROID_SERIAL against the devices below\n" +
+				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]\n" +
+				"  device \"R58M12345\": unauthorized; accept the USB debugging prompt on the device",
+			"no_target",
+		},
+	}
+	for _, tc := range cases {
+		for _, command := range [][]string{{"list"}, {"run", "app.greet"}} {
+			t.Run(tc.name+"/"+command[0], func(t *testing.T) {
+				fakeADB(t, tc.listing, tc.apps)
+				t.Setenv(android.SerialEnvironment, "")
+				args := append([]string{}, command...)
+				for _, arg := range tc.args {
+					if name, value, ok := strings.Cut(arg, "="); ok {
+						t.Setenv(name, value)
+					} else {
+						args = append(args, arg)
+					}
+				}
+				var stdout, stderr bytes.Buffer
 
-	assert.Equal(t, 1, status)
-	assert.Empty(t, stdout.String())
-	assert.Equal(
-		t,
-		"error: device unavailable; connect it and authorize USB debugging\n  device filter \"locked\" from explicit device\n  device \"locked\": unauthorized; apps []\n",
-		stderr.String(),
-	)
+				status := run(context.Background(), args, &stdout, &stderr)
+
+				assert.Equal(t, 1, status)
+				assert.Empty(t, stdout.String())
+				assert.Equal(t, "error: "+tc.want+"\n", stderr.String())
+
+				stdout.Reset()
+				stderr.Reset()
+				status = run(context.Background(), append(args, "--output", "json"), &stdout, &stderr)
+
+				assert.Equal(t, 1, status)
+				var record diagnosticOutput
+				require.NoError(t, json.Unmarshal(stderr.Bytes(), &record))
+				assert.Equal(t, tc.code, record.Code)
+				assert.Equal(t, tc.want, record.Message)
+			})
+		}
+	}
 }
 
 func TestTargetProblemDiagnostics(t *testing.T) {
@@ -339,20 +528,6 @@ func TestTargetProblemDiagnostics(t *testing.T) {
 		problem domain.TargetError
 		want    string
 	}{
-		{
-			"missing",
-			domain.TargetError{
-				Code: domain.NoTarget,
-			},
-			"no target matches; connect a ready device with a Quack-enabled app and check --device and --app",
-		},
-		{
-			"unavailable",
-			domain.TargetError{
-				Code: domain.UnavailableTarget,
-			},
-			"device unavailable; connect it and authorize USB debugging",
-		},
 		{
 			"ambiguous",
 			domain.TargetError{

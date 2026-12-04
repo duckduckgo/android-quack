@@ -78,6 +78,40 @@ func TestDiscoveryRejectsMalformedDeviceListing(t *testing.T) {
 	var problem *android.Error
 	require.ErrorAs(t, err, &problem)
 	assert.Equal(t, "discover devices", problem.Op)
+	var target *domain.TargetError
+	require.ErrorAs(t, err, &target)
+	assert.Equal(t, domain.AdbFailed, target.Code)
+	assert.Equal(t, `android discover devices [ ]: malformed adb device listing: "not a device listing"`, err.Error())
+}
+
+func TestDiscoveryReportsMissingADB(t *testing.T) {
+	for name, executable := range map[string]string{
+		"configured path": filepath.Join(t.TempDir(), "adb"),
+		"PATH lookup":     "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("PATH", t.TempDir())
+			client := android.Client{ADB: executable}
+
+			_, err := client.Discover(context.Background())
+
+			var target *domain.TargetError
+			require.ErrorAs(t, err, &target)
+			assert.Equal(t, domain.AdbMissing, target.Code)
+		})
+	}
+}
+
+func TestCanceledDiscoveryIsNotAnADBFailure(t *testing.T) {
+	client := adbFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := client.Discover(ctx)
+
+	require.ErrorIs(t, err, context.Canceled)
+	var target *domain.TargetError
+	assert.False(t, errors.As(err, &target))
 }
 
 func TestDescribeReturnsCatalogAndAppVersionAndReleasesSocket(t *testing.T) {
@@ -484,7 +518,7 @@ func TestDiscoveryMapsNonreadyADBStatesWithoutQueryingThem(t *testing.T) {
 	client := adbFixture(t)
 	t.Setenv(
 		"QUACK_TEST_DEVICES",
-		"List of devices attached\noff offline\nlocked unauthorized\npermissions no permissions (user in plugdev group)\nboot bootloader\nrecover recovery\nside sideload\nunknown future-status",
+		"List of devices attached\noff offline\nlocked unauthorized\npermissions no permissions (user in plugdev group); see [http://developer.android.com/tools/device.html] usb:1-1 transport_id:3\nboot bootloader\nrecover recovery usb:1-2 transport_id:4\nside sideload\nunknown future-status",
 	)
 
 	devices, err := client.Discover(context.Background())
@@ -502,22 +536,27 @@ func TestDiscoveryMapsNonreadyADBStatesWithoutQueryingThem(t *testing.T) {
 		{
 			Serial: "permissions",
 			State:  domain.DeviceUnavailable,
+			Status: "no permissions (user in plugdev group); see [http://developer.android.com/tools/device.html]",
 		},
 		{
 			Serial: "boot",
 			State:  domain.DeviceUnavailable,
+			Status: "bootloader",
 		},
 		{
 			Serial: "recover",
 			State:  domain.DeviceUnavailable,
+			Status: "recovery",
 		},
 		{
 			Serial: "side",
 			State:  domain.DeviceUnavailable,
+			Status: "sideload",
 		},
 		{
 			Serial: "unknown",
 			State:  domain.DeviceUnavailable,
+			Status: "future-status",
 		},
 	}, devices)
 }

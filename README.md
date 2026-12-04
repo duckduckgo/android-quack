@@ -201,6 +201,22 @@ path = "~/projects/my-app"
 
 The path points to the project containing `.quack/`. An explicit `--project` or the project you're working in takes precedence over this mapping.
 
+### Troubleshooting
+
+When Quack can't find a target, `quack run` and `quack list` name the problem and list each device with its fix. With `--output json`, the error's `code` tells you which case it is. With several devices, Quack reports the most common problem. If `--app` rules out a device that has Quack apps, Quack reports `no_target` instead, because a typo in the filter is the likelier mistake. `quack devices` reports `adb_missing` and `adb_failed` the same way.
+
+| Message | `code` | Fix |
+| --- | --- | --- |
+| `adb not found` | `adb_missing` | Install Android SDK platform-tools and put `adb` on your `PATH`. |
+| `couldn't list devices` | `adb_failed` | Check the adb error, then try `adb kill-server`. |
+| `no devices found` | `no_devices` | Start an emulator or connect a phone with USB debugging on. |
+| `<device> is unauthorized` | `device_unauthorized` | Accept the USB debugging prompt on the device. |
+| `<device> is offline` | `device_offline` | Reconnect it, or restart adb with `adb kill-server`. |
+| `couldn't query <device>`, `<device> is not ready` | `device_query_failed` | When adb answered with an error, the device line shows it. When the device is in another adb state, such as `recovery` or `no permissions`, wait for it to boot into Android, or check its USB connection and permissions. |
+| `no app with Quack found on <device>` | `no_app` | Install a debug build that includes `com.duckduckgo:android-quack`. |
+| `no device matches --device <serial>`, `no device matches ANDROID_SERIAL=<serial>`, `no app matches --app <package> on <device>` | `no_target` | Check `--device`, `--app`, and `ANDROID_SERIAL` against the devices listed. |
+| `multiple targets match` | `ambiguous_target` | Pick one with `--device` and `--app`. |
+
 ## Releasing
 
 Releases need the [`gh stack`](https://github.com/github/gh-stack) extension. Add your changes to the `[Unreleased]` section of `CHANGELOG.md` before you start.

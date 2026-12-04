@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -62,7 +63,11 @@ func (c Client) command(ctx context.Context, args ...string) (string, error) {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		return "", fmt.Errorf("adb %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(output)))
+		command := "adb " + strings.Join(args, " ")
+		if detail := strings.TrimSpace(string(output)); detail != "" {
+			return "", fmt.Errorf("%s: %w: %s", command, err, detail)
+		}
+		return "", fmt.Errorf("%s: %w", command, err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }
@@ -70,24 +75,24 @@ func (c Client) command(ctx context.Context, args ...string) (string, error) {
 // Discover lists connected devices, including unavailable states, and queries
 // ready devices for their model and Quack receiver packages concurrently. ADB
 // device, offline, and unauthorized states become DeviceReady, DeviceOffline, and
-// DeviceUnauthorized. All other states become DeviceUnavailable and are not
+// DeviceUnauthorized. All other states, such as recovery or "no permissions
+// (...)", become DeviceUnavailable with the ADB state text as Status and are not
 // queried for model or apps. A ready device whose query fails becomes
 // DeviceUnavailable with its Problem set, so one faulty device does not hide the
-// others. A failed device listing or cancellation returns an error. Returned
-// collections belong to the caller.
+// others. A failed device listing returns an Error whose cause is a
+// domain.TargetError coded AdbMissing when the ADB executable does not exist and
+// AdbFailed otherwise. Cancellation returns an Error wrapping the context error.
+// Returned collections belong to the caller.
 func (c Client) Discover(ctx context.Context) ([]domain.Device, error) {
 	output, err := c.command(ctx, "devices", "-l")
-	if err != nil {
-		return nil, &Error{
-			Op:    "discover devices",
-			Cause: err,
-		}
+	var devices []domain.Device
+	if err == nil {
+		devices, err = parseDevices(output)
 	}
-	devices, err := parseDevices(output)
 	if err != nil {
 		return nil, &Error{
 			Op:    "discover devices",
-			Cause: err,
+			Cause: listingProblem(err),
 		}
 	}
 	var queries sync.WaitGroup
@@ -114,6 +119,19 @@ func (c Client) Discover(ctx context.Context) ([]domain.Device, error) {
 		}
 	}
 	return devices, nil
+}
+
+// listingProblem translates a failed device listing into a domain fact.
+// Cancellation stays a context error.
+func listingProblem(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	code := domain.AdbFailed
+	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
+		code = domain.AdbMissing
+	}
+	return &domain.TargetError{Code: code, Cause: err}
 }
 
 // queryDevice fills the model and Quack receiver packages of a ready device.
@@ -159,25 +177,38 @@ func parseDevices(output string) ([]domain.Device, error) {
 		if !header || len(fields) < 2 || !validSerial(fields[0]) || seen[fields[0]] {
 			return nil, fmt.Errorf("malformed adb device listing: %q", line)
 		}
-		state := domain.DeviceUnavailable
-		switch fields[1] {
+		device := domain.Device{Serial: fields[0]}
+		switch status := deviceStatus(fields[1:]); status {
 		case "device":
-			state = domain.DeviceReady
+			device.State = domain.DeviceReady
 		case "offline":
-			state = domain.DeviceOffline
+			device.State = domain.DeviceOffline
 		case "unauthorized":
-			state = domain.DeviceUnauthorized
+			device.State = domain.DeviceUnauthorized
+		default:
+			device.State = domain.DeviceUnavailable
+			device.Status = status
 		}
-		devices = append(devices, domain.Device{
-			Serial: fields[0],
-			State:  state,
-		})
+		devices = append(devices, device)
 		seen[fields[0]] = true
 	}
 	if !header {
 		return nil, errors.New("adb did not return a device listing")
 	}
 	return devices, nil
+}
+
+var deviceProperty = regexp.MustCompile(`^[a-z_]+:`)
+
+// deviceStatus joins the state words of an adb device line, which can span
+// several fields as in "no permissions (...)", up to the first key:value
+// property such as usb:1-1.
+func deviceStatus(fields []string) string {
+	end := slices.IndexFunc(fields, deviceProperty.MatchString)
+	if end < 0 {
+		end = len(fields)
+	}
+	return strings.Join(fields[:end], " ")
 }
 
 var activityName = regexp.MustCompile(`^[A-Za-z_.$][A-Za-z0-9_.$]*$`)
