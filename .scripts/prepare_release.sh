@@ -94,7 +94,7 @@ unreleasedLink="[Unreleased]: https:\/\/github.com\/duckduckgo\/quack\/compare\/
 newVersionLink="[$newVersion]: https:\/\/github.com\/duckduckgo\/quack\/releases\/tag\/$newVersion"
 sed -i "" "s/^\[Unreleased\]: .*/$unreleasedLink"$'\\\n'"$newVersionLink/g" $changelogFile
 sed -i "" "s/.*$versionNameKey.*/$versionNameKey=$newVersion/g" $propertiesFile
-sed -i "" "s/com\.duckduckgo:quack:[^\"]*/com.duckduckgo:quack:$newVersion/g" ./README.md
+sed -i "" "s/com\.duckduckgo:android-quack:[^\"]*/com.duckduckgo:android-quack:$newVersion/g" ./README.md
 
 git commit --quiet -am "Prepare for release $newVersion" -m "After merging, run .scripts/tag_release.sh to tag the merged commit."
 
