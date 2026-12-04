@@ -202,17 +202,18 @@ func (m *model) footer() string {
 		return "enter next/run · ↑↓ field · tab next · shift+tab back · ctrl+o fallback · esc close"
 	}
 	if m.screen == targetsScreen && !m.palette {
-		if m.pickerGuidance() == nil {
-			return "enter choose · ↑↓ select · esc back · ctrl+c cancel/quit"
+		back := ""
+		if m.pickerGoesBack() {
+			back = " · esc back"
+		}
+		if m.busy || slices.ContainsFunc(m.allPickerRows(), func(row pickRow) bool { return row.ready }) {
+			return "enter choose · ↑↓ select" + back + " · ctrl+c cancel/quit"
 		}
 		hint := "waiting for a device"
 		if m.pickerDevice != "" {
 			hint = "waiting for an app"
 		}
-		if m.pickerGoesBack() {
-			hint += " · esc back"
-		}
-		return hint + " · ctrl+c quit"
+		return hint + back + " · ctrl+c quit"
 	}
 	prefix := ""
 	if m.log.scrolled > 0 {
@@ -486,6 +487,7 @@ func (m *model) pickerGuidance() []string {
 		return nil
 	}
 	if m.discoveryErr != nil {
+		// Rows from the last good listing stay below these lines.
 		var problem *domain.TargetError
 		if !errors.As(m.discoveryErr, &problem) {
 			problem = &domain.TargetError{Code: domain.AdbFailed, Cause: m.discoveryErr}
@@ -510,6 +512,7 @@ func (m *model) pickerGuidance() []string {
 			}
 			return []string{"Waiting for a usable device…", fix}
 		}
+		return []string{m.pickerDevice + " disconnected", "Press esc to pick another device"}
 	}
 	waiting := "Waiting for a usable device…"
 	if len(m.devices) == 0 {
@@ -742,6 +745,15 @@ func (m *model) resizeQuery() {
 		width = m.width - ansi.StringWidth(m.query.Prompt) - 9
 	}
 	m.query.SetWidth(max(1, width))
+}
+
+// targetRow is the picker row of the connected target.
+func (m *model) targetRow() pickRow {
+	row := pickRow{serial: m.target.Serial}
+	if m.pickerDevice != "" {
+		row.pkg = m.target.Package
+	}
+	return row
 }
 
 func (m *model) keepPickerSelection(selected pickRow) {

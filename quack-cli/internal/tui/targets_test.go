@@ -128,27 +128,144 @@ func TestPickerExplainsEachUnusableTarget(t *testing.T) {
 			for _, line := range lines {
 				assert.Contains(t, content, line)
 			}
-			assert.NotContains(t, content, "no device\n")
 		})
 	}
 }
 
+// TestPickerFooterListsOnlyWorkingKeys checks each footer against what esc
+// actually does from that picker.
 func TestPickerFooterListsOnlyWorkingKeys(t *testing.T) {
-	waiting := startPicker(t, pickerStates["unauthorized"])
-	assert.Equal(t, "waiting for a device · ctrl+c quit", waiting.footer())
-	_, cmd := waiting.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	assert.Nil(t, cmd)
-	assert.Equal(t, targetsScreen, waiting.screen)
+	connectedPicker := func(t *testing.T, state string) *model {
+		m := sampleBrowser(t)
+		m.app.Catalog = &discovery{listings: []listing{pickerStates[state]}}
+		m.Update(m.executeCommand("/device")())
+		return m
+	}
+	appList := func(t *testing.T) *model {
+		m := startPicker(t, pickerStates["mixed"])
+		m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		return m
+	}
+	tests := map[string]struct {
+		start        func(t *testing.T) *model
+		footer       string
+		screen       screen
+		pickerDevice string
+	}{
+		"first launch, nothing usable": {
+			start:  func(t *testing.T) *model { return startPicker(t, pickerStates["unauthorized"]) },
+			footer: "waiting for a device · ctrl+c quit",
+			screen: targetsScreen,
+		},
+		"first launch, rows selectable": {
+			start:  func(t *testing.T) *model { return startPicker(t, pickerStates["mixed"]) },
+			footer: "enter choose · ↑↓ select · ctrl+c cancel/quit",
+			screen: targetsScreen,
+		},
+		"after /device, nothing usable": {
+			start:  func(t *testing.T) *model { return connectedPicker(t, "unauthorized") },
+			footer: "waiting for a device · esc back · ctrl+c quit",
+			screen: browseScreen,
+		},
+		"after /device, rows selectable": {
+			start:  func(t *testing.T) *model { return connectedPicker(t, "mixed") },
+			footer: "enter choose · ↑↓ select · esc back · ctrl+c cancel/quit",
+			screen: browseScreen,
+		},
+		"app list": {
+			start:  appList,
+			footer: "enter choose · ↑↓ select · esc back · ctrl+c cancel/quit",
+			screen: targetsScreen,
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			m := test.start(t)
+			require.Equal(t, targetsScreen, m.screen)
+			assert.Equal(t, test.footer, m.footer())
 
-	choosing := startPicker(t, pickerStates["mixed"])
-	assert.Equal(t, "enter choose · ↑↓ select · esc back · ctrl+c cancel/quit", choosing.footer())
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+			assert.Equal(t, test.screen, m.screen)
+			assert.Equal(t, test.pickerDevice, m.pickerDevice)
+		})
+	}
+}
 
-	connected := sampleBrowser(t)
-	connected.app.Catalog = &discovery{listings: []listing{pickerStates["unauthorized"]}}
-	connected.Update(connected.executeCommand("/device")())
-	assert.Equal(t, "waiting for a device · esc back · ctrl+c quit", connected.footer())
-	connected.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	assert.Equal(t, browseScreen, connected.screen)
+// TestFailedPollKeepsPickerRows polls through the real tracking loop: a failed
+// listing shows the adb problem above the rows and leaves the cursor alone, and
+// the next good listing governs the rows again. Two ready devices keep the
+// startup picker from connecting on its own.
+func TestFailedPollKeepsPickerRows(t *testing.T) {
+	first := device("emulator-5554", "Pixel 8")
+	second := device("emulator-5556", "Pixel 7")
+	adbFailed := &android.Error{Op: "discover devices", Cause: &domain.TargetError{
+		Code:  domain.AdbFailed,
+		Cause: errors.New("adb devices -l: exit status 1"),
+	}}
+	both := listing{devices: []domain.Device{first, second}}
+	m := startPicker(t, both, listing{err: adbFailed}, both, listing{devices: []domain.Device{first}})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	require.Contains(t, ansi.Strip(m.View().Content), "▸ Pixel 7 · emulator-5556")
+
+	m.Update(m.track()())
+	content := ansi.Strip(m.View().Content)
+	assert.Contains(t, content, "Couldn't list devices")
+	assert.Contains(t, content, "Pixel 8 · emulator-5554")
+	assert.Contains(t, content, "▸ Pixel 7 · emulator-5556")
+	assert.Equal(t, "enter choose · ↑↓ select · ctrl+c cancel/quit", m.footer())
+
+	m.Update(m.track()())
+	content = ansi.Strip(m.View().Content)
+	assert.NotContains(t, content, "Couldn't list devices")
+	assert.Contains(t, content, "▸ Pixel 7 · emulator-5556")
+
+	// Once the selected device is gone, the picker shown at startup connects to
+	// the only target left.
+	m.Update(m.track()())
+	assert.Equal(t, browseScreen, m.screen)
+	assert.Contains(t, ansi.Strip(m.View().Content), "quack · com.example.debug · emulator-5554")
+}
+
+func device(serial, model string) domain.Device {
+	return domain.Device{Serial: serial, Model: model, State: domain.DeviceReady, Packages: []string{"com.example.debug"}}
+}
+
+// TestAppListSaysDeviceDisconnected checks that the app list names the chosen
+// device when it disappears while two other devices stay usable, so the picker
+// doesn't connect on its own.
+func TestAppListSaysDeviceDisconnected(t *testing.T) {
+	m := startPicker(t, pickerStates["mixed"])
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.Equal(t, "emulator-5554", m.pickerDevice)
+	others := []domain.Device{device("emulator-5556", "Pixel 7"), device("emulator-5558", "Pixel 6")}
+	m.Update(trackedDevices{targetVersion: m.targetVersion, devices: others})
+	content := ansi.Strip(m.View().Content)
+
+	assert.Contains(t, content, "emulator-5554 disconnected")
+	assert.Contains(t, content, "Press esc to pick another device")
+	assert.NotContains(t, content, "Waiting for a usable device")
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	content = ansi.Strip(m.View().Content)
+	assert.Contains(t, content, "Pixel 7 · emulator-5556")
+	assert.Contains(t, content, "Pixel 6 · emulator-5558")
+}
+
+// TestFailedListingAfterLeavingPickerIsReported runs /device, leaves the picker
+// before the listing finishes, and checks that the failure still reaches the
+// user.
+func TestFailedListingAfterLeavingPickerIsReported(t *testing.T) {
+	m := sampleBrowser(t)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+	m.app.Catalog = &discovery{listings: []listing{{err: adbMissing}}}
+	listed := m.executeCommand("/device")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	require.Equal(t, browseScreen, m.screen)
+
+	m.Update(listed())
+	assert.Contains(t, ansi.Strip(m.View().Content), `adb devices -l: exec: "adb": executable file not found in $PATH`)
 }
 
 func TestAppListExplainsMissingApp(t *testing.T) {

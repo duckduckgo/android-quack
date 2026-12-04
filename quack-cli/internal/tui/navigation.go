@@ -132,10 +132,10 @@ func (m *model) receiveIO(msg ioResult) tea.Cmd {
 	}
 	m.busy = false
 	if msg.operation == "discover" {
-		// The picker explains a failed listing and updates as tracking polls.
 		m.discoveryErr = msg.err
-		if msg.err != nil {
-			m.devices = nil
+		if msg.err != nil && m.screen == targetsScreen {
+			// The picker explains a failed listing and updates as tracking polls.
+			m.keepPickerSelection(m.targetRow())
 			return nil
 		}
 	}
@@ -164,11 +164,7 @@ func (m *model) receiveIO(msg ioResult) tea.Cmd {
 		if problem == nil && !m.manualPicker {
 			return m.describe(target)
 		}
-		selected := pickRow{serial: m.target.Serial}
-		if m.pickerDevice != "" {
-			selected.pkg = m.target.Package
-		}
-		m.keepPickerSelection(selected)
+		m.keepPickerSelection(m.targetRow())
 	case "describe":
 		m.catalog = msg.description.Catalog
 		m.appVersion = msg.description.AppVersion
