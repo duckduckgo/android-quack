@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -73,21 +74,20 @@ func (c Client) command(ctx context.Context, args ...string) (string, error) {
 // DeviceUnauthorized. All other states become DeviceUnavailable and are not
 // queried for model or apps. A ready device whose query fails becomes
 // DeviceUnavailable with its Problem set, so one faulty device does not hide the
-// others. A failed device listing or cancellation returns an error. Returned
-// collections belong to the caller.
+// others. A failed device listing returns an Error whose cause is a
+// domain.TargetError coded AdbMissing when the ADB executable does not exist and
+// AdbFailed otherwise. Cancellation returns an Error wrapping the context error.
+// Returned collections belong to the caller.
 func (c Client) Discover(ctx context.Context) ([]domain.Device, error) {
 	output, err := c.command(ctx, "devices", "-l")
-	if err != nil {
-		return nil, &Error{
-			Op:    "discover devices",
-			Cause: err,
-		}
+	var devices []domain.Device
+	if err == nil {
+		devices, err = parseDevices(output)
 	}
-	devices, err := parseDevices(output)
 	if err != nil {
 		return nil, &Error{
 			Op:    "discover devices",
-			Cause: err,
+			Cause: listingProblem(err),
 		}
 	}
 	var queries sync.WaitGroup
@@ -114,6 +114,19 @@ func (c Client) Discover(ctx context.Context) ([]domain.Device, error) {
 		}
 	}
 	return devices, nil
+}
+
+// listingProblem translates a failed device listing into a domain fact.
+// Cancellation stays a context error.
+func listingProblem(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	code := domain.AdbFailed
+	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
+		code = domain.AdbMissing
+	}
+	return &domain.TargetError{Code: code, Cause: err}
 }
 
 // queryDevice fills the model and Quack receiver packages of a ready device.

@@ -39,22 +39,68 @@ type Target struct {
 	Package string
 }
 
-// TargetErrorCode identifies why discovery did not select one target.
+// TargetErrorCode identifies why discovery did not select one target. Callers
+// branch on it; troubleshooting text keys off it.
 type TargetErrorCode string
 
 const (
-	// NoTarget reports no discovered app matching the request on a ready device.
+	// AdbMissing reports that the device bridge executable could not be found.
+	AdbMissing TargetErrorCode = "adb_missing"
+	// AdbFailed reports that the device bridge could not list devices.
+	AdbFailed TargetErrorCode = "adb_failed"
+	// NoDevices reports that discovery found no devices at all.
+	NoDevices TargetErrorCode = "no_devices"
+	// UnauthorizedDevice reports a device whose host lacks authorization.
+	UnauthorizedDevice TargetErrorCode = "device_unauthorized"
+	// OfflineDevice reports a known but disconnected device.
+	OfflineDevice TargetErrorCode = "device_offline"
+	// FailedDeviceQuery reports a device that discovery could not query.
+	FailedDeviceQuery TargetErrorCode = "device_query_failed"
+	// NoApp reports a ready device with no app that registers Quack.
+	NoApp TargetErrorCode = "no_app"
+	// NoTarget reports that the device or app filter excluded every target.
 	NoTarget TargetErrorCode = "no_target"
 	// AmbiguousTarget reports multiple matching targets.
 	AmbiguousTarget TargetErrorCode = "ambiguous_target"
-	// UnavailableTarget reports matching devices that are not ready for Quack use.
-	UnavailableTarget TargetErrorCode = "unavailable_target"
 )
+
+// blockerOrder ranks device blockers by the order a user should fix them.
+// SelectTarget breaks ties between equally common blockers with it.
+var blockerOrder = []TargetErrorCode{
+	UnauthorizedDevice,
+	OfflineDevice,
+	FailedDeviceQuery,
+	NoApp,
+	NoTarget,
+}
+
+// Blocker reports why the device offers no app matching pkg, or "" when it
+// offers one. Empty pkg matches any app. Nonready states other than offline and
+// unauthorized, including zero and unsupported states, report FailedDeviceQuery.
+func (d Device) Blocker(pkg string) TargetErrorCode {
+	switch d.State {
+	case DeviceReady:
+	case DeviceUnauthorized:
+		return UnauthorizedDevice
+	case DeviceOffline:
+		return OfflineDevice
+	default:
+		return FailedDeviceQuery
+	}
+	if len(d.Packages) == 0 {
+		return NoApp
+	}
+	if pkg == "" || slices.Contains(d.Packages, pkg) {
+		return ""
+	}
+	return NoTarget
+}
 
 // TargetError contains the requested filters, matching ready targets, and the
 // discovery snapshot. SerialSource identifies an adapter-supplied filter source
-// when fallback selection is used. Its slices belong to the caller, independently
-// of input.
+// when fallback selection is used. Cause retains the adapter failure behind
+// AdbMissing and AdbFailed. Its slices belong to the caller, independently of
+// input.
 type TargetError struct {
 	Code         TargetErrorCode
 	Serial       string
@@ -62,18 +108,45 @@ type TargetError struct {
 	SerialSource string
 	Candidates   []Target
 	Devices      []Device
+	Cause        error
 }
 
 // Error describes a selection failure without adapter-specific instructions.
 func (e *TargetError) Error() string {
+	if e.Cause != nil {
+		return fmt.Sprintf("%s: %v", e.Code, e.Cause)
+	}
 	return fmt.Sprintf("%s: device %q app %q", e.Code, e.Serial, e.Package)
+}
+
+// Unwrap returns the adapter failure, if any.
+func (e *TargetError) Unwrap() error {
+	return e.Cause
+}
+
+// Blocked returns the devices that match the serial filter and are blocked by
+// the error's code, in discovery order. It is empty for codes that do not
+// describe a device.
+func (e *TargetError) Blocked() []Device {
+	var blocked []Device
+	for _, device := range e.Devices {
+		if e.Serial != "" && e.Serial != device.Serial {
+			continue
+		}
+		if device.Blocker(e.Package) == e.Code {
+			blocked = append(blocked, device)
+		}
+	}
+	return blocked
 }
 
 // SelectTarget selects exactly one discovered app on a device whose state is
 // DeviceReady. Empty serial and pkg omit their respective filters. Other values
 // match exactly; they never invent an app absent from discovery. Failures return
-// a TargetError and an empty target. UnavailableTarget requires a matching
-// nonready device and no matching ready device, regardless of the package filter.
+// a TargetError and an empty target. With no devices the code is NoDevices; when
+// the serial filter matches no device it is NoTarget. Otherwise the code is the
+// most common Blocker among matching devices, with ties broken in fix order:
+// UnauthorizedDevice, OfflineDevice, FailedDeviceQuery, NoApp, NoTarget.
 // This function reads no environmental state. Do not mutate devices or their
 // package slices during selection.
 func SelectTarget(devices []Device, serial string, pkg string) (Target, error) {
@@ -81,7 +154,8 @@ func SelectTarget(devices []Device, serial string, pkg string) (Target, error) {
 		Serial:  serial,
 		Package: pkg,
 	}
-	var unavailable, ready bool
+	matched := false
+	blockers := map[TargetErrorCode]int{}
 	for _, device := range devices {
 		copy := device
 		copy.Packages = slices.Clone(device.Packages)
@@ -89,11 +163,11 @@ func SelectTarget(devices []Device, serial string, pkg string) (Target, error) {
 		if serial != "" && serial != device.Serial {
 			continue
 		}
-		if device.State != DeviceReady {
-			unavailable = true
+		matched = true
+		if blocker := device.Blocker(pkg); blocker != "" {
+			blockers[blocker]++
 			continue
 		}
-		ready = true
 		for _, candidate := range device.Packages {
 			if pkg == "" || pkg == candidate {
 				problem.Candidates = append(problem.Candidates, Target{
@@ -103,19 +177,28 @@ func SelectTarget(devices []Device, serial string, pkg string) (Target, error) {
 			}
 		}
 	}
-	switch len(problem.Candidates) {
-	case 1:
+	switch {
+	case len(problem.Candidates) == 1:
 		return problem.Candidates[0], nil
-	case 0:
-		problem.Code = NoTarget
-		if unavailable && !ready {
-			problem.Code = UnavailableTarget
-		}
-	default:
+	case len(problem.Candidates) > 1:
 		problem.Code = AmbiguousTarget
+	case len(devices) == 0:
+		problem.Code = NoDevices
+	case !matched:
+		problem.Code = NoTarget
+	default:
+		for _, blocker := range blockerOrder {
+			if blockers[blocker] > blockers[problem.Code] {
+				problem.Code = blocker
+			}
+		}
 	}
 	return Target{}, problem
 }
+
+// ExplicitDeviceSource is the SerialSource of a serial the caller passed to
+// SelectTargetWithFallback directly.
+const ExplicitDeviceSource = "explicit device"
 
 // DeviceFilter supplies a serial and its source label from an input adapter.
 // Empty Serial omits the filter. Source is diagnostic provenance.
@@ -128,7 +211,7 @@ type DeviceFilter struct {
 // filter, then selects a discovered target. An invalid selected filter never
 // falls back to another device. Failures retain the serial filter's source.
 func SelectTargetWithFallback(devices []Device, serial string, pkg string, fallback DeviceFilter) (Target, error) {
-	source := "explicit device"
+	source := ExplicitDeviceSource
 	if serial == "" {
 		serial = fallback.Serial
 		source = fallback.Source

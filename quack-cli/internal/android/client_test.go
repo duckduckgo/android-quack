@@ -78,6 +78,39 @@ func TestDiscoveryRejectsMalformedDeviceListing(t *testing.T) {
 	var problem *android.Error
 	require.ErrorAs(t, err, &problem)
 	assert.Equal(t, "discover devices", problem.Op)
+	var target *domain.TargetError
+	require.ErrorAs(t, err, &target)
+	assert.Equal(t, domain.AdbFailed, target.Code)
+}
+
+func TestDiscoveryReportsMissingADB(t *testing.T) {
+	for name, executable := range map[string]string{
+		"configured path": filepath.Join(t.TempDir(), "adb"),
+		"PATH lookup":     "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("PATH", t.TempDir())
+			client := android.Client{ADB: executable}
+
+			_, err := client.Discover(context.Background())
+
+			var target *domain.TargetError
+			require.ErrorAs(t, err, &target)
+			assert.Equal(t, domain.AdbMissing, target.Code)
+		})
+	}
+}
+
+func TestCanceledDiscoveryIsNotAnADBFailure(t *testing.T) {
+	client := adbFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := client.Discover(ctx)
+
+	require.ErrorIs(t, err, context.Canceled)
+	var target *domain.TargetError
+	assert.False(t, errors.As(err, &target))
 }
 
 func TestDescribeReturnsCatalogAndAppVersionAndReleasesSocket(t *testing.T) {
