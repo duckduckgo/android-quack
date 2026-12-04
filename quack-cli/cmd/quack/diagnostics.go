@@ -70,7 +70,7 @@ func diagnostic(err error) string {
 		message += "; " + advice
 	}
 	if problem.Cause != nil {
-		message += "\n  " + problem.Cause.Error()
+		message += "\n  " + strings.ReplaceAll(problem.Cause.Error(), "\n", "\n  ")
 	}
 	if problem.SerialSource != "" && problem.SerialSource != domain.ExplicitDeviceSource {
 		message += fmt.Sprintf("\n  device filter %q from %s", problem.Serial, problem.SerialSource)

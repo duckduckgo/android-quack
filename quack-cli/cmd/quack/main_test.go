@@ -351,6 +351,14 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 			"adb_failed",
 		},
 		{
+			"adb daemon failing",
+			`* daemon not running\nerror: cannot connect to daemon\n' >&2; exit 1; printf '`,
+			nil,
+			nil,
+			"couldn't list devices; try adb kill-server\n  adb devices -l: exit status 1: * daemon not running\n  error: cannot connect to daemon",
+			"adb_failed",
+		},
+		{
 			"no devices",
 			header,
 			nil,
