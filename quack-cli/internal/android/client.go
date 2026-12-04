@@ -63,7 +63,11 @@ func (c Client) command(ctx context.Context, args ...string) (string, error) {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		return "", fmt.Errorf("adb %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(output)))
+		command := "adb " + strings.Join(args, " ")
+		if detail := strings.TrimSpace(string(output)); detail != "" {
+			return "", fmt.Errorf("%s: %w: %s", command, err, detail)
+		}
+		return "", fmt.Errorf("%s: %w", command, err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }

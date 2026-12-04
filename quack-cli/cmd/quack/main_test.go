@@ -339,7 +339,7 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 			"",
 			nil,
 			nil,
-			"adb not found; install Android SDK platform-tools and put adb on your PATH\n  adb devices -l: exec: \"adb\": executable file not found in $PATH: ",
+			"adb not found; install Android SDK platform-tools and put adb on your PATH\n  adb devices -l: exec: \"adb\": executable file not found in $PATH",
 			"adb_missing",
 		},
 		{
@@ -407,7 +407,6 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 			map[string]string{"emulator-5554": `com.example.debug/.QuackReceiver\n`},
 			[]string{"--device", "R58M12345"},
 			"no device matches --device R58M12345\n" +
-				"  device filter \"R58M12345\" from explicit device\n" +
 				"  device \"emulator-5554\": ready; apps [\"com.example.debug\"]",
 			"no_target",
 		},
