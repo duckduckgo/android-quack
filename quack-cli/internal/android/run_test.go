@@ -19,14 +19,14 @@ import (
 )
 
 func TestExecuteRejectsRequestAboveEncodedByteLimitBeforeIO(t *testing.T) {
-	client := adbFixture(t)
+	adbFixture(t)
 	prefix := `{"method":"run_capability","id":"app.greet","args":{"name":"\u003c`
 	suffix := `","times":"1"}}`
 	text := "<" + strings.Repeat("a", 65537-len(prefix)-len(suffix))
 	prepared := preparedAction(t, "app.greet", map[string]domain.Input{
 		"name": domain.LiteralInput(text),
 	})
-	client = android.Client{
+	client := android.Client{
 		ADB: "unavailable-adb",
 	}
 

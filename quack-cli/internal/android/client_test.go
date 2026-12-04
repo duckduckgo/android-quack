@@ -461,7 +461,7 @@ func TestADBProcess(t *testing.T) {
 		}
 		defer conn.Close()
 		fmt.Fprintln(conn, args)
-		io.Copy(os.Stdout, conn)
+		_, _ = io.Copy(os.Stdout, conn)
 	case "-s ready shell cmd activity get-current-user":
 		fmt.Println("0")
 	default:
@@ -537,7 +537,7 @@ func TestStartupRetriesRejectedSocketAndClosesEachConnection(t *testing.T) {
 			if err != nil {
 				return
 			}
-			conn.SetDeadline(time.Now().Add(5 * time.Second))
+			_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 			assertADBRequest(t, conn, "host:transport:ready")
 			_, _ = io.WriteString(conn, "OKAY")
 			assertADBRequest(t, conn, "localabstract:com.example.app.quack.0")

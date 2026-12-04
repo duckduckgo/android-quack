@@ -21,7 +21,7 @@ func TestLongActionKeepsAppAliveAndJoinsWatchdogOnCompletion(t *testing.T) {
 	reply := make(chan struct{})
 	closed := make(chan error, 1)
 	serveApp(t, func(conn net.Conn) {
-		conn.SetDeadline(time.Now().Add(8 * time.Second))
+		_ = conn.SetDeadline(time.Now().Add(8 * time.Second))
 		fmt.Fprintln(conn, `{"hello":{"protocol":1,"app":{"package":"com.example.app"}}}`)
 		_, _ = bufio.NewReader(conn).ReadString('\n')
 		<-reply
@@ -63,7 +63,7 @@ func TestCancelLongActionStopsWatchdogAndClosesConnection(t *testing.T) {
 	listener := watchdogListener(t)
 	closed := make(chan error, 1)
 	serveApp(t, func(conn net.Conn) {
-		conn.SetDeadline(time.Now().Add(8 * time.Second))
+		_ = conn.SetDeadline(time.Now().Add(8 * time.Second))
 		fmt.Fprintln(conn, `{"hello":{"protocol":1,"app":{"package":"com.example.app"}}}`)
 		_, _ = bufio.NewReader(conn).ReadString('\n')
 		_, err := conn.Read(make([]byte, 1))

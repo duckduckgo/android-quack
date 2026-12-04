@@ -178,7 +178,8 @@ func (l *sessionLog) wrap(line string) int {
 func restyle(text string) string {
 	var b bytes.Buffer
 	w := lipgloss.NewWrapWriter(&b)
-	io.WriteString(w, text)
+	// Writes to a bytes.Buffer cannot fail.
+	_, _ = io.WriteString(w, text)
 	w.Close()
 	return b.String()
 }

@@ -86,7 +86,8 @@ func (p *Program) newSession(ctx context.Context, facts runner.RecipeEnvironment
 				return nil, ctx.Err()
 			}
 			message := "recipe initialization failed"
-			s.vm.Try(func() { message = err.Error() })
+			// A failure to describe the error keeps the generic message.
+			_ = s.vm.Try(func() { message = err.Error() })
 			return nil, &Diagnostic{File: s.module, Message: message}
 		}
 		if s.initializationError != nil {

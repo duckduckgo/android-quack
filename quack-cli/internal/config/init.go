@@ -107,7 +107,8 @@ func Initialize(location Location, personal bool, starter string, editorTypes st
 	if err := syscall.Flock(int(directory.Fd()), syscall.LOCK_EX); err != nil {
 		return result, fmt.Errorf("%s: %w", path, err)
 	}
-	defer syscall.Flock(int(directory.Fd()), syscall.LOCK_UN)
+	// Closing the file also releases the lock, so an unlock failure is harmless.
+	defer func() { _ = syscall.Flock(int(directory.Fd()), syscall.LOCK_UN) }()
 	exists, err := existingConfig(path)
 	if err != nil {
 		return result, err
@@ -126,7 +127,7 @@ func Initialize(location Location, personal bool, starter string, editorTypes st
 		if err := syscall.Flock(int(existing.Fd()), syscall.LOCK_EX); err != nil {
 			return result, fmt.Errorf("%s: %w", path, err)
 		}
-		defer syscall.Flock(int(existing.Fd()), syscall.LOCK_UN)
+		defer func() { _ = syscall.Flock(int(existing.Fd()), syscall.LOCK_UN) }()
 		current, err := read(path, personal, true)
 		if err != nil {
 			return result, err

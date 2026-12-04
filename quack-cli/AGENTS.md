@@ -20,4 +20,4 @@ Develop the Go CLI, TUI, and recipe runtime here on trunk. Coordinate Kotlin cha
 
 ## Build and test
 
-From `quack-cli/`, run `go build ./...` and `go test ./...`. Recipe tests use the embedded Goja runtime. TypeScript bundles are compiled with the esbuild Go API; no Python or Node.js runtime is required.
+From `quack-cli/`, run `go build ./...`, `go test ./...`, and `golangci-lint run`. Recipe tests use the embedded Goja runtime. TypeScript bundles are compiled with the esbuild Go API; no Python or Node.js runtime is required.
