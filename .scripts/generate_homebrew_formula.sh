@@ -24,8 +24,8 @@ checksum=${checksum%% *}
 cat <<EOF_FORMULA
 class Quack < Formula
   desc "Run debug actions in Android apps"
-  homepage "https://github.com/duckduckgo/quack"
-  url "https://github.com/duckduckgo/quack/releases/download/$version/quack-$version-macos.tar.gz"
+  homepage "https://github.com/duckduckgo/android-quack"
+  url "https://github.com/duckduckgo/android-quack/releases/download/$version/quack-$version-macos.tar.gz"
   sha256 "$checksum"
   version "$version"
   license "Apache-2.0"

@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   check-version:
-    if: github.repository == 'duckduckgo/quack'
+    if: github.repository == 'duckduckgo/android-quack'
     name: Check version
     runs-on: ubuntu-latest
     steps:

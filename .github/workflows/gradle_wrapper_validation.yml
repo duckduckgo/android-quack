@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   gradle_wrapper_validation:
-    if: github.repository == 'duckduckgo/quack'
+    if: github.repository == 'duckduckgo/android-quack'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1

@@ -103,8 +103,8 @@ Run `quack` to browse your app's actions, fill in their parameters, and see the 
 Install the CLI with:
 
 ```sh
-brew tap duckduckgo/quack https://github.com/duckduckgo/quack.git
-brew install duckduckgo/quack/quack
+brew tap duckduckgo/android-quack https://github.com/duckduckgo/android-quack.git
+brew install duckduckgo/android-quack/quack
 ```
 
 You'll need `adb` on your `PATH` and a connected device or emulator with debugging enabled. Use matching versions of the Android library and CLI.
