@@ -107,6 +107,7 @@ type model struct {
 	groupingVersion   uint64
 	screen            screen
 	devices           []domain.Device
+	discoveryErr      error
 	target            domain.Target
 	targetVersion     uint64
 	catalog           domain.Catalog
