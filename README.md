@@ -201,6 +201,16 @@ path = "~/projects/my-app"
 
 The path points to the project containing `.quack/`. An explicit `--project` or the project you're working in takes precedence over this mapping.
 
+## Releasing
+
+Releases need the [`gh stack`](https://github.com/github/gh-stack) extension. Add your changes to the `[Unreleased]` section of `CHANGELOG.md` before you start.
+
+1. From an up-to-date, clean `trunk`, run `.scripts/prepare_release.sh` and choose the version bump. It opens a stack of two pull requests: one sets the release version and dates the changelog, the other sets the next snapshot version.
+2. Merge the stack.
+3. Run `.scripts/tag_release.sh` and push the tag with the command it prints.
+
+Pushing the tag starts the release workflow. It publishes the library to Maven Central, creates the GitHub release with the CLI archive, and updates the Homebrew formula.
+
 ## License
 
 Copyright 2026 DuckDuckGo. Licensed under the [Apache License, Version 2.0](LICENSE.md).
