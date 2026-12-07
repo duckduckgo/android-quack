@@ -32,8 +32,10 @@ type InitializationFile struct {
 //
 // Existing config.toml is validated before any files change. A missing universal
 // recipes.ts reference is appended without rewriting existing bytes. Existing
-// recipe files and editor declarations are preserved. Symlinks to regular files
-// are accepted; other existing file kinds fail. New files are published complete and exclusively.
+// recipe files are preserved. Existing editor declarations are replaced when their
+// bytes differ from editorTypes, through a symlink's target when quack.d.ts is one.
+// Symlinks to regular files are accepted; other existing file kinds fail. New files
+// are published complete and exclusively.
 // Concurrent calls coordinate through the configuration directory. Errors can
 // leave directories and completed files; Files reports the completed operations.
 // An append error can also leave a partial reference in an existing config.toml.
@@ -159,29 +161,68 @@ func Initialize(location Location, personal bool, starter string, editorTypes st
 	}
 	result.Created = configFile.Created
 	result.Files = append(result.Files, configFile)
-	for _, asset := range []struct {
-		name string
-		text string
-	}{
-		{
-			name: "recipes.ts",
-			text: starter,
-		},
-		{
-			name: "quack.d.ts",
-			text: editorTypes,
-		},
-	} {
-		assetPath := filepath.Join(filepath.Dir(path), asset.name)
-		created, err := publish(assetPath, asset.text)
-		if err != nil {
-			return result, err
-		}
-		result.Files = append(result.Files, InitializationFile{
-			Path:    assetPath,
-			Created: created,
-		})
+	starterPath := filepath.Join(filepath.Dir(path), "recipes.ts")
+	created, err := publish(starterPath, starter)
+	if err != nil {
+		return result, err
 	}
+	result.Files = append(result.Files, InitializationFile{
+		Path:    starterPath,
+		Created: created,
+	})
+	typesPath := filepath.Join(filepath.Dir(path), "quack.d.ts")
+	typesFile, err := refresh(typesPath, editorTypes)
+	if err != nil {
+		return result, err
+	}
+	result.Files = append(result.Files, typesFile)
+	return result, nil
+}
+
+// refresh publishes text at path, or replaces an existing file whose bytes
+// differ. A symlink keeps pointing at its target, which receives the new bytes.
+func refresh(path string, text string) (InitializationFile, error) {
+	result := InitializationFile{
+		Path: path,
+	}
+	exists, err := existingConfig(path)
+	if err != nil {
+		return result, err
+	}
+	if !exists {
+		result.Created, err = publish(path, text)
+		return result, err
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return result, fmt.Errorf("%s: %w", path, err)
+	}
+	current, err := os.ReadFile(target)
+	if err != nil {
+		return result, fmt.Errorf("%s: %w", path, err)
+	}
+	if string(current) == text {
+		return result, nil
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return result, fmt.Errorf("%s: %w", path, err)
+	}
+	file, err := os.CreateTemp(filepath.Dir(target), ".init-*")
+	if err != nil {
+		return result, fmt.Errorf("%s: %w", path, err)
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.WriteString(text)
+	modeErr := file.Chmod(info.Mode().Perm())
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, modeErr, closeErr); err != nil {
+		return result, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := os.Rename(file.Name(), target); err != nil {
+		return result, fmt.Errorf("%s: %w", path, err)
+	}
+	result.Updated = true
 	return result, nil
 }
 

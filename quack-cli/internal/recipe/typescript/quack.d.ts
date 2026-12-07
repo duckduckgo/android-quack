@@ -1,3 +1,5 @@
+// Recipe types written by `quack init`. Running `quack init` again replaces this file, so don't edit it.
+
 /** Adds a message to the run's logs. Values are converted to strings and separated by spaces. */
 interface Console { log(...values: unknown[]): void }
 declare var console: Console
