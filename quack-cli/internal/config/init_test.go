@@ -410,7 +410,7 @@ func TestInitializeReportsEveryCreatedFile(t *testing.T) {
 	assert.Equal(t, editorTypes, string(data))
 }
 
-func TestRepeatedInitializationPreservesCustomizedFilesAndUniversalReference(t *testing.T) {
+func TestRepeatedInitializationPreservesCustomizedFilesAndReplacesEditorTypes(t *testing.T) {
 	where := location(t)
 	base := filepath.Join(where.Dir, ".quack")
 	text := "# Keep formatting\r\n[[recipes]]\r\napp=\".*\"\r\nfiles=[\"other.ts\",\"recipes.ts\"]"
@@ -433,11 +433,13 @@ func TestRepeatedInitializationPreservesCustomizedFilesAndUniversalReference(t *
 				Path: filepath.Join(base, "recipes.ts"),
 			},
 			{
-				Path: filepath.Join(base, "quack.d.ts"),
+				Path:    filepath.Join(base, "quack.d.ts"),
+				Updated: true,
 			},
 		},
 	}
 	assert.Equal(t, expected, first)
+	expected.Files[2].Updated = false
 	assert.Equal(t, expected, second)
 	for _, file := range []struct {
 		name string
@@ -453,13 +455,41 @@ func TestRepeatedInitializationPreservesCustomizedFilesAndUniversalReference(t *
 		},
 		{
 			"quack.d.ts",
-			"// custom types\n",
+			editorTypes,
 		},
 	} {
 		data, err := os.ReadFile(filepath.Join(base, file.name))
 		require.NoError(t, err)
 		assert.Equal(t, file.text, string(data))
 	}
+}
+
+func TestInitializeReplacesEditorTypesThroughSymlink(t *testing.T) {
+	where := location(t)
+	base := filepath.Join(where.Dir, ".quack")
+	target := filepath.Join(where.Home, "shared.d.ts")
+	writeConfig(t, target, "// old types\n")
+	require.NoError(t, os.Chmod(target, 0644))
+	require.NoError(t, os.MkdirAll(base, 0700))
+	path := filepath.Join(base, "quack.d.ts")
+	require.NoError(t, os.Symlink(target, path))
+
+	result, err := config.Initialize(where, false, starter, editorTypes)
+
+	require.NoError(t, err)
+	assert.Equal(t, config.InitializationFile{
+		Path:    path,
+		Updated: true,
+	}, result.Files[2])
+	info, err := os.Lstat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.ModeSymlink, info.Mode().Type())
+	data, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, editorTypes, string(data))
+	info, err = os.Stat(target)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0644), info.Mode().Perm())
 }
 
 func TestInitializeAppendsUniversalReferenceOnceAfterScopedReference(t *testing.T) {
