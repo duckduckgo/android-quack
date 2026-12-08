@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-08
+
 ### Added
 
 First public release. Quack runs debug actions in an Android app from your computer.
@@ -17,4 +19,5 @@ First public release. Quack runs debug actions in an Android app from your compu
 - TypeScript recipes that combine app actions with host and device operations. `quack init` sets them up in `.quack/`.
 - Homebrew formula in the `duckduckgo/android-quack` tap.
 
-[Unreleased]: https://github.com/duckduckgo/android-quack/commits/trunk
+[Unreleased]: https://github.com/duckduckgo/android-quack/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/duckduckgo/android-quack/releases/tag/0.1.0
