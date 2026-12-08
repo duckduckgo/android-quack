@@ -90,8 +90,8 @@ gh stack init "$releaseBranch" >/dev/null
 
 today=$(date +%F)
 sed -i "" "s/## \[Unreleased\]/## \[Unreleased\]"$'\\\n\\\n'"## \[$newVersion\] - $today/g" $changelogFile
-unreleasedLink="[Unreleased]: https:\/\/github.com\/duckduckgo\/quack\/compare\/$newVersion...HEAD"
-newVersionLink="[$newVersion]: https:\/\/github.com\/duckduckgo\/quack\/releases\/tag\/$newVersion"
+unreleasedLink="[Unreleased]: https:\/\/github.com\/duckduckgo\/android-quack\/compare\/$newVersion...HEAD"
+newVersionLink="[$newVersion]: https:\/\/github.com\/duckduckgo\/android-quack\/releases\/tag\/$newVersion"
 sed -i "" "s/^\[Unreleased\]: .*/$unreleasedLink"$'\\\n'"$newVersionLink/g" $changelogFile
 sed -i "" "s/.*$versionNameKey.*/$versionNameKey=$newVersion/g" $propertiesFile
 sed -i "" "s/com\.duckduckgo:android-quack:[^\"]*/com.duckduckgo:android-quack:$newVersion/g" ./README.md

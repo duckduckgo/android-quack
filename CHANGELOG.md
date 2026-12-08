@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Initial release.
+First public release. Quack runs debug actions in an Android app from your computer.
+
+- `com.duckduckgo:android-quack` library for debug builds. Implement `QuackAction` and register actions with `QuackServer`.
+- Typed action parameters: strings, numbers, booleans, string lists, and enums, with defaults, hints, and host environment bindings.
+- `quack` CLI for macOS with a terminal UI and the `list` and `run` commands. It finds devices and apps over adb and honors `ANDROID_SERIAL`.
+- TypeScript recipes that combine app actions with host and device operations. `quack init` sets them up in `.quack/`.
+- Homebrew formula in the `duckduckgo/android-quack` tap.
 
 [Unreleased]: https://github.com/duckduckgo/android-quack/commits/trunk
