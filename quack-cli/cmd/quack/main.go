@@ -103,6 +103,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 			return p.failArguments(problems, 2)
 		}
 	}
+	execution := ctx
 	if !interactive {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, c.timeout)
@@ -157,7 +158,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 			Kind:    c.kind,
 			Inputs:  inputs,
 		}
-		return p.runAction(ctx, app, request, env)
+		return p.runAction(execution, c.timeout, app, request, env)
 	}
 	if c.name == "devices" {
 		devices, err := app.Catalog.Discover(ctx)

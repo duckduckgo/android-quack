@@ -305,7 +305,7 @@ Options:
   --app PACKAGE            Select an exact app
   --project ROOT           Select a project root containing .quack/config.toml
   --kind action|recipe     Select a capability kind for list or run
-  --timeout DURATION       Bound discovery and execution; default 10s, must be positive
+  --timeout DURATION       Bound discovery and preparation; default 10s, must be positive
   --output human|json      Human output by default; one JSON record per stdout line
   --help, -h               Show help for this command
 

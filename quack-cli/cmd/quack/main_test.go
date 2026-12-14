@@ -736,7 +736,7 @@ func TestRunActionStreamsJSONLInOrderWithExactNumbers(t *testing.T) {
 		jsonl:  true,
 	}
 
-	status := p.runAction(context.Background(), app, domain.Invocation{
+	status := p.runAction(context.Background(), time.Minute, app, domain.Invocation{
 		Name: "inspect",
 	}, nil)
 
@@ -746,6 +746,22 @@ func TestRunActionStreamsJSONLInOrderWithExactNumbers(t *testing.T) {
 {"type":"outcome","status":"ok","remote":"replied","message":"done","data":18446744073709551617}
 `, stdout.String())
 	assert.Empty(t, stderr.String())
+}
+
+func TestRunTimeoutDoesNotLimitExecution(t *testing.T) {
+	client := &actionClient{
+		catalog:  actionCatalog(t),
+		outcome:  domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"},
+		duration: 200 * time.Millisecond,
+	}
+	app := runner.Runner{Catalog: client, Executor: client}
+	var stdout, stderr bytes.Buffer
+	p := presentation{stdout: &stdout, stderr: &stderr}
+
+	status := p.runAction(context.Background(), 50*time.Millisecond, app, domain.Invocation{Name: "inspect"}, nil)
+
+	assert.Equal(t, 0, status)
+	assert.Equal(t, "ok [replied]: done\n", stdout.String())
 }
 
 func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
@@ -765,7 +781,7 @@ func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
 		stderr: &stderr,
 	}
 
-	status := p.runAction(ctx, app, domain.Invocation{
+	status := p.runAction(ctx, time.Minute, app, domain.Invocation{
 		Name: "inspect",
 	}, nil)
 

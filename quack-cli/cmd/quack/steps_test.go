@@ -86,7 +86,7 @@ func runScriptedRecipe(t *testing.T, program scriptedRecipe, p presentation) (in
 	var stdout, stderr bytes.Buffer
 	p.stdout, p.stderr = &stdout, &stderr
 
-	status := p.runAction(context.Background(), app, domain.Invocation{Name: "setup"}, nil)
+	status := p.runAction(context.Background(), time.Minute, app, domain.Invocation{Name: "setup"}, nil)
 
 	return status, stdout.String(), stderr.String()
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/duckduckgo/android-quack/quack-cli/internal/config"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
@@ -334,8 +335,16 @@ func (p presentation) invocation(invocation domain.PreparedInvocation) error {
 	})
 }
 
-func (p presentation) runAction(ctx context.Context, app runner.Runner, request domain.Invocation, env map[string]string) int {
-	prepared, err := app.Prepare(ctx, request, env)
+func (p presentation) runAction(
+	ctx context.Context,
+	timeout time.Duration,
+	app runner.Runner,
+	request domain.Invocation,
+	env map[string]string,
+) int {
+	preparation, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	prepared, err := app.Prepare(preparation, request, env)
 	if err != nil {
 		return p.fail("preparation", err, 1)
 	}

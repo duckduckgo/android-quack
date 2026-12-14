@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - With `--output json`, recipes no longer write `shell: ...` and `host: ... [cwd: ...]` log events. The `step` events replace them.
 
+### Fixed
+
+- `quack run` canceled actions and recipes that took longer than `--timeout`, which the interactive TUI completes. The timeout now limits only finding the target and preparing the run. A run lasts until it finishes or you press Ctrl-C.
+
 ## [0.1.1] - 2026-12-14
 
 ### Changed
