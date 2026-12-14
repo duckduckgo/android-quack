@@ -117,6 +117,20 @@ between steps
 `, stderr)
 }
 
+func TestHumanRunIndentsMultiLineLabels(t *testing.T) {
+	program := scriptedRecipe{
+		events: []domain.Event{
+			domain.StepStarted{Step: 1, Kind: domain.StepShell, Label: "echo a\necho b"},
+			domain.StepFinished{Step: 1, Status: domain.StepOK, Duration: time.Second},
+		},
+		outcome: domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteNotSent},
+	}
+
+	_, _, stderr := runScriptedRecipe(t, program, presentation{})
+
+	assert.Equal(t, "→ shell: echo a\n    echo b\n✓ shell: echo a\n    echo b · 1s\n", stderr)
+}
+
 func TestJSONRunReportsStepEvents(t *testing.T) {
 	status, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{jsonl: true, colorStdout: true, colorStderr: true})
 

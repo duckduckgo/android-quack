@@ -429,7 +429,7 @@ func (r *runEvents) write(event domain.Event) error {
 				event,
 			})
 		}
-		_, err := fmt.Fprintf(r.stderr, "→ %s: %s\n", event.Kind, event.Label)
+		_, err := fmt.Fprintln(r.stderr, stepLine("→", event))
 		return err
 	case domain.StepFinished:
 		started := domain.StepStarted{Step: event.Step}
@@ -477,7 +477,7 @@ func (r *runEvents) write(event domain.Event) error {
 }
 
 func finishedText(started domain.StepStarted, finished domain.StepFinished) (line string, details string) {
-	parts := []string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}
+	var parts []string
 	symbol := "✗"
 	switch {
 	case finished.Status == domain.StepOK:
@@ -494,13 +494,18 @@ func finishedText(started domain.StepStarted, finished domain.StepFinished) (lin
 		parts = append(parts, finished.Code+": "+finished.Message)
 	}
 	parts = append(parts, domain.ShortDuration(finished.Duration))
-	line = symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+stepIndent)
+	line = stepLine(symbol, started, parts...)
 	if finished.Command != nil {
 		if stderr := strings.TrimRight(finished.Command.Stderr, "\n"); stderr != "" {
 			details = indent(stderr)
 		}
 	}
 	return line, details
+}
+
+func stepLine(symbol string, started domain.StepStarted, details ...string) string {
+	parts := append([]string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}, details...)
+	return symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+stepIndent)
 }
 
 type tone int
