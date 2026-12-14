@@ -13,6 +13,7 @@ import (
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/recipe"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/steptext"
 )
 
 type presentation struct {
@@ -348,7 +349,7 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	}
 	if line, failed := events.failedLines[outcome.Step]; failed && !p.jsonl {
 		if p.colorStderr {
-			line = errorTone.paint(line)
+			line = paint(steptext.Error, line)
 		}
 		if _, err := fmt.Fprintln(p.stderr, line); err != nil {
 			return p.fail("presentation", err, 1)
@@ -365,7 +366,7 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	} else {
 		line := fmt.Sprintf("%s [%s]: %s", outcome.Status, outcome.Remote, outcome.Message)
 		if p.colorStdout {
-			line = outcomeTone(outcome.Status).paint(line)
+			line = paint(steptext.OutcomeTone(outcome.Status), line)
 		}
 		_, err = fmt.Fprintln(p.stdout, line)
 		if err == nil && outcome.Code != "" {
@@ -393,8 +394,6 @@ type runEvents struct {
 	failedLines map[domain.StepID]string
 }
 
-const stepIndent = "    "
-
 func (r *runEvents) write(event domain.Event) error {
 	switch event := event.(type) {
 	case domain.Log:
@@ -412,7 +411,7 @@ func (r *runEvents) write(event domain.Event) error {
 			text += "\n" + string(event.Data)
 		}
 		if r.running != nil {
-			text = indent(text)
+			text = steptext.Indent(text)
 		}
 		_, err := fmt.Fprintln(r.stderr, text)
 		return err
@@ -429,7 +428,7 @@ func (r *runEvents) write(event domain.Event) error {
 				event,
 			})
 		}
-		_, err := fmt.Fprintln(r.stderr, stepLine("→", event))
+		_, err := fmt.Fprintln(r.stderr, steptext.Line("→", event))
 		return err
 	case domain.StepFinished:
 		started := domain.StepStarted{Step: event.Step}
@@ -460,12 +459,12 @@ func (r *runEvents) write(event domain.Event) error {
 				event.Command,
 			})
 		}
-		line, details := finishedText(started, event)
+		line, details := steptext.Finished(started, event)
 		if event.Status == domain.StepFailed {
 			r.failedLines[event.Step] = line
 		}
 		if r.colorStderr {
-			line = finishedTone(event.Status).paint(line)
+			line = paint(steptext.FinishedTone(event.Status), line)
 		}
 		if details != "" {
 			line += "\n" + details
@@ -476,80 +475,17 @@ func (r *runEvents) write(event domain.Event) error {
 	return nil
 }
 
-func finishedText(started domain.StepStarted, finished domain.StepFinished) (line string, details string) {
-	var parts []string
-	symbol := "✗"
-	switch {
-	case finished.Status == domain.StepOK:
-		symbol = "✓"
-		if finished.Message != "" {
-			parts = append(parts, finished.Message)
-		}
-	case finished.Status == domain.StepCanceled:
-		symbol = "⊘"
-		parts = append(parts, "canceled")
-	case finished.Command != nil:
-		parts = append(parts, fmt.Sprintf("exit %d", finished.Command.ExitCode))
-	default:
-		parts = append(parts, finished.Code+": "+finished.Message)
-	}
-	parts = append(parts, domain.ShortDuration(finished.Duration))
-	line = stepLine(symbol, started, parts...)
-	if finished.Command != nil {
-		if stderr := strings.TrimRight(finished.Command.Stderr, "\n"); stderr != "" {
-			details = indent(stderr)
-		}
-	}
-	return line, details
-}
-
-func stepLine(symbol string, started domain.StepStarted, details ...string) string {
-	parts := append([]string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}, details...)
-	return symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+stepIndent)
-}
-
-type tone int
-
-const (
-	normalTone tone = iota
-	successTone
-	warningTone
-	errorTone
-)
-
-func finishedTone(status domain.StepStatus) tone {
-	if status == domain.StepOK {
-		return successTone
-	}
-	// The recipe may still catch a failure; the outcome decides whether it is an error.
-	return warningTone
-}
-
-func outcomeTone(status domain.RunStatus) tone {
-	switch status {
-	case domain.RunOK:
-		return successTone
-	case domain.RunCanceled:
-		return warningTone
-	}
-	return errorTone
-}
-
-func (t tone) paint(text string) string {
+func paint(tone steptext.Tone, text string) string {
 	var color string
-	switch t {
-	case successTone:
+	switch tone {
+	case steptext.Success:
 		color = "\x1b[32m"
-	case warningTone:
+	case steptext.Warning:
 		color = "\x1b[33m"
-	case errorTone:
+	case steptext.Error:
 		color = "\x1b[31m"
 	default:
 		return text
 	}
 	return color + strings.ReplaceAll(text, "\n", "\x1b[0m\n"+color) + "\x1b[0m"
-}
-
-func indent(text string) string {
-	return stepIndent + strings.ReplaceAll(text, "\n", "\n"+stepIndent)
 }
