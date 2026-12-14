@@ -204,6 +204,24 @@ func TestEscapedStepFailureTurnsRedAndNamesNoReasonTwice(t *testing.T) {
 	assert.Contains(t, rowWith(t, m, "failed"), red)
 }
 
+func TestRethrownFailureWithANewMessageShowsTheFullRunLine(t *testing.T) {
+	m := runAll(t, false, domain.Outcome{
+		Status:  domain.RunError,
+		Remote:  domain.RemoteNotSent,
+		Code:    "command_failed",
+		Message: "config missing: run setup first",
+		Step:    1,
+	},
+		domain.StepStarted{Step: 1, Kind: domain.StepShell, Label: "ls /nope"},
+		domain.StepFinished{Step: 1, Status: domain.StepFailed, Duration: 1200 * time.Millisecond, Code: "command_failed", Message: "command exited with status 2"},
+	)
+
+	rows := runText(m)
+	require.Len(t, rows, 2)
+	assert.Contains(t, rowWith(t, m, "✗ shell: ls /nope"), red)
+	assert.True(t, strings.HasPrefix(rows[1], "error: config missing: run setup first · remote=not_sent · command_failed · "), rows[1])
+}
+
 func TestClearDuringAStepStillShowsItsFinishedLine(t *testing.T) {
 	m, step := runRecipe(t, false, domain.Outcome{
 		Status:  domain.RunError,

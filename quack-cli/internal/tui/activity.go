@@ -33,6 +33,8 @@ type finishedStep struct {
 	entry   logEntry
 	line    string
 	details string
+	message string
+	code    string
 }
 
 type activityEvent struct {
@@ -141,7 +143,8 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		}
 		var text string
 		escaped, named := a.failedSteps[event.outcome.Step]
-		if named && m.log.replace(escaped.entry, styledStep(toneStyle(steptext.Error), escaped.line, escaped.details)) {
+		shown := named && m.log.replace(escaped.entry, styledStep(toneStyle(steptext.Error), escaped.line, escaped.details))
+		if shown && escaped.message == event.outcome.Message && escaped.code == event.outcome.Code {
 			text = "failed"
 			if event.outcome.Remote == domain.RemoteUnknown {
 				// The action may still have run in the app.
@@ -207,7 +210,9 @@ func (m *model) finishStep(finished domain.StepFinished) {
 		entry = m.log.add(text)
 	}
 	if finished.Status == domain.StepFailed {
-		a.failedSteps[finished.Step] = finishedStep{entry: entry, line: line, details: details}
+		a.failedSteps[finished.Step] = finishedStep{
+			entry: entry, line: line, details: details, message: finished.Message, code: finished.Code,
+		}
 	}
 }
 
