@@ -27,9 +27,9 @@ func TestHelpersUsePreparedFactsAndMaskOnlyCommandPresentation(t *testing.T) {
   return {output,location:location.trim(),serial,original:q.env.ANDROID_SERIAL,device:q.device.serial,app:q.app.package,missing:q.env.MISSING===undefined}
  }})`, environment, nil)
 	environment["TOKEN"] = "changed-after-preparation"
-	var logs []domain.Log
+	var events []domain.Event
 
-	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error { logs = append(logs, event.(domain.Log)); return nil })
+	outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
 
 	require.NoError(t, err)
 	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
@@ -43,11 +43,18 @@ func TestHelpersUsePreparedFactsAndMaskOnlyCommandPresentation(t *testing.T) {
 		"missing":  true,
 	})
 	assertRecipeData(t, string(expected), outcome.Data)
-	require.Len(t, logs, 4)
-	assert.Equal(t, "authored secret-value", logs[0].Message)
-	assertRecipeData(t, `{"id":9223372036854775807}`, logs[0].Data)
-	assert.Contains(t, logs[1].Message, "printf ***")
-	assert.NotContains(t, logs[1].Message, "secret-value")
+	require.Len(t, events, 7)
+	log := events[0].(domain.Log)
+	assert.Equal(t, "authored secret-value", log.Message)
+	assertRecipeData(t, `{"id":9223372036854775807}`, log.Data)
+	assert.Equal(t, []domain.Event{
+		domain.StepStarted{Step: 1, Kind: domain.StepHost, Label: "printf ***"},
+		domain.StepFinished{Step: 1, Status: domain.StepOK},
+		domain.StepStarted{Step: 2, Kind: domain.StepHost, Label: "pwd"},
+		domain.StepFinished{Step: 2, Status: domain.StepOK},
+		domain.StepStarted{Step: 3, Kind: domain.StepHost, Label: `printf "$ANDROID_SERIAL"`},
+		domain.StepFinished{Step: 3, Status: domain.StepOK},
+	}, events[1:])
 }
 
 func TestHostAndDeviceCommandFailuresRetainOutput(t *testing.T) {
@@ -82,7 +89,12 @@ func TestStructuredLogsPreserveAbsentAndNullAndConsole(t *testing.T) {
 	)
 	var logs []domain.Log
 
-	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error { logs = append(logs, event.(domain.Log)); return nil })
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error {
+		if log, ok := event.(domain.Log); ok {
+			logs = append(logs, log)
+		}
+		return nil
+	})
 
 	require.NoError(t, err)
 	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)

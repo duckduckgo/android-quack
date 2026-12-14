@@ -339,29 +339,8 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	if err := p.invocation(prepared.Invocation()); err != nil {
 		return p.fail("presentation", err, 1)
 	}
-	outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
-		log, ok := event.(domain.Log)
-		if !ok {
-			return nil
-		}
-		if p.jsonl {
-			return writeJSON(p.stdout, struct {
-				Type string `json:"type"`
-				domain.Log
-			}{
-				"log",
-				log,
-			})
-		}
-		if _, err := fmt.Fprintln(p.stderr, log.Message); err != nil {
-			return err
-		}
-		if log.Data != nil {
-			_, err := fmt.Fprintln(p.stderr, string(log.Data))
-			return err
-		}
-		return nil
-	})
+	events := &runEvents{presentation: p}
+	outcome, err := app.Run(ctx, prepared, events.write)
 	if err != nil {
 		return p.fail("execution", err, 1)
 	}
@@ -392,4 +371,118 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 		return 1
 	}
 	return 0
+}
+
+// runEvents renders one run's event stream. Human output goes to stderr and
+// remembers the running step, so its finish line repeats the label and action
+// logs inside it are indented.
+type runEvents struct {
+	presentation
+	running *domain.StepStarted
+}
+
+const stepIndent = "    "
+
+func (r *runEvents) write(event domain.Event) error {
+	switch event := event.(type) {
+	case domain.Log:
+		if r.jsonl {
+			return writeJSON(r.stdout, struct {
+				Type string `json:"type"`
+				domain.Log
+			}{
+				"log",
+				event,
+			})
+		}
+		text := event.Message
+		if event.Data != nil {
+			text += "\n" + string(event.Data)
+		}
+		if r.running != nil {
+			text = indent(text)
+		}
+		_, err := fmt.Fprintln(r.stderr, text)
+		return err
+	case domain.StepStarted:
+		r.running = &event
+		if r.jsonl {
+			return writeJSON(r.stdout, struct {
+				Type  string `json:"type"`
+				State string `json:"state"`
+				domain.StepStarted
+			}{
+				"step",
+				"started",
+				event,
+			})
+		}
+		_, err := fmt.Fprintf(r.stderr, "→ %s: %s\n", event.Kind, event.Label)
+		return err
+	case domain.StepFinished:
+		started := domain.StepStarted{Step: event.Step}
+		if r.running != nil && r.running.Step == event.Step {
+			started = *r.running
+		}
+		r.running = nil
+		if r.jsonl {
+			return writeJSON(r.stdout, struct {
+				Type       string                `json:"type"`
+				State      string                `json:"state"`
+				Step       domain.StepID         `json:"id"`
+				Status     domain.StepStatus     `json:"status"`
+				DurationMS int64                 `json:"duration_ms"`
+				Code       string                `json:"code,omitempty"`
+				Message    string                `json:"message,omitempty"`
+				Data       json.RawMessage       `json:"data,omitempty"`
+				Command    *domain.CommandResult `json:"command,omitempty"`
+			}{
+				"step",
+				"finished",
+				event.Step,
+				event.Status,
+				event.Duration.Milliseconds(),
+				event.Code,
+				event.Message,
+				event.Data,
+				event.Command,
+			})
+		}
+		_, err := fmt.Fprintln(r.stderr, finishedText(started, event))
+		return err
+	}
+	return nil
+}
+
+// finishedText renders a finished step as one line, followed by the indented
+// standard error of a failed command.
+func finishedText(started domain.StepStarted, finished domain.StepFinished) string {
+	parts := []string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}
+	symbol := "✗"
+	switch {
+	case finished.Status == domain.StepOK:
+		symbol = "✓"
+		if finished.Message != "" {
+			parts = append(parts, finished.Message)
+		}
+	case finished.Status == domain.StepCanceled:
+		symbol = "⊘"
+		parts = append(parts, "canceled")
+	case finished.Command != nil:
+		parts = append(parts, fmt.Sprintf("exit %d", finished.Command.ExitCode))
+	default:
+		parts = append(parts, finished.Code+": "+finished.Message)
+	}
+	parts = append(parts, domain.ShortDuration(finished.Duration))
+	text := symbol + " " + strings.Join(parts, " · ")
+	if finished.Command != nil {
+		if stderr := strings.TrimRight(finished.Command.Stderr, "\n"); stderr != "" {
+			text += "\n" + indent(stderr)
+		}
+	}
+	return text
+}
+
+func indent(text string) string {
+	return stepIndent + strings.ReplaceAll(text, "\n", "\n"+stepIndent)
 }

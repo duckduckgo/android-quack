@@ -52,11 +52,17 @@ func (m *model) startActivity() tea.Cmd {
 		}
 		defer func() { <-gate }()
 		outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
-			log, ok := event.(domain.Log)
-			if !ok {
+			var log domain.Log
+			switch event := event.(type) {
+			case domain.Log:
+				log = event
+				log.Data = append([]byte(nil), log.Data...)
+			case domain.StepStarted:
+				log = domain.Log{Message: string(event.Kind) + ": " + event.Label}
+			default:
+				// The activity log shows step starts only.
 				return nil
 			}
-			log.Data = append([]byte(nil), log.Data...)
 			select {
 			case a.events <- activityEvent{generation: generation, log: &log}:
 				return nil

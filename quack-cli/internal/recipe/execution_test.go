@@ -186,7 +186,12 @@ func TestRecipeActionValuesAndLogsPreserveExactIntegers(t *testing.T) {
 	})
 	var logs []domain.Log
 
-	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error { logs = append(logs, event.(domain.Log)); return nil })
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error {
+		if log, ok := event.(domain.Log); ok {
+			logs = append(logs, log)
+		}
+		return nil
+	})
 
 	require.NoError(t, err)
 	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)

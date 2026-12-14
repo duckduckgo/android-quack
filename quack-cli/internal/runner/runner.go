@@ -287,7 +287,8 @@ var ErrUnprepared = errors.New("invocation has not been prepared")
 //
 // Events arrive synchronously in order before the outcome: action logs, recipe
 // logs, and recipe steps. A nil onEvent discards events. A callback error stops
-// delivery with domain.RunDeliveryFailed. The caller owns ctx and the callback,
+// delivery with domain.RunDeliveryFailed. After cancellation only a started
+// step's domain.StepFinished is delivered. The caller owns ctx and the callback,
 // which must return and cancel its own blocking work.
 func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent func(event domain.Event) error) (domain.Outcome, error) {
 	if !prepared.Valid() {
@@ -301,6 +302,12 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 			return deliveryError
 		}
 		if err := ctx.Err(); err != nil {
+			// A step the subscriber saw start still gets its finish after
+			// cancellation. Its delivery is best effort and cannot replace the
+			// canceled outcome.
+			if finished, ok := event.(domain.StepFinished); ok && onEvent != nil {
+				_ = onEvent(finished)
+			}
 			return err
 		}
 		if onEvent != nil {

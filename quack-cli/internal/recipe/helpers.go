@@ -95,12 +95,7 @@ func (s *executionSession) helper(
 			Message: args.Message,
 			Data:    args.Data,
 		}); err != nil {
-			return domain.Outcome{
-				Status:  domain.RunDeliveryFailed,
-				Remote:  domain.RemoteNotSent,
-				Message: err.Error(),
-				Cause:   err,
-			}
+			return deliveryFailure(err)
 		}
 		return result
 	case "wait":
@@ -136,20 +131,6 @@ func (s *executionSession) helper(
 		cwd := s.facts.Cwd
 		if name == "host" && (!filepath.IsAbs(cwd) || !command.ValidText(cwd)) {
 			return failure("host_failed", errors.New("host working directory must be absolute"))
-		}
-		display := name + ": " + s.mask(args.Text)
-		if name == "host" {
-			display += " [cwd: " + s.mask(cwd) + "]"
-		}
-		if err := emit(domain.Log{
-			Message: display,
-		}); err != nil {
-			return domain.Outcome{
-				Status:  domain.RunDeliveryFailed,
-				Remote:  domain.RemoteNotSent,
-				Message: err.Error(),
-				Cause:   err,
-			}
 		}
 		var value domain.CommandResult
 		var err error
