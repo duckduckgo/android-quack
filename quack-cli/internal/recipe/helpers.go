@@ -6,9 +6,7 @@ import (
 	"errors"
 	"maps"
 	"path/filepath"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -78,7 +76,7 @@ func (s *executionSession) helper(
 			if !utf8.ValidString(value) {
 				return failure("env_failed", errors.New("environment value must be UTF-8"))
 			}
-			s.remember(value)
+			s.secrets.remember(value)
 			return data(value)
 		}
 		return result
@@ -156,46 +154,25 @@ func (s *executionSession) helper(
 	}
 }
 
-func (s *executionSession) remember(value string) {
-	if value != "" {
-		s.secrets[value] = true
-	}
-}
-
 func (s *executionSession) rememberArguments(invocation domain.PreparedInvocation) {
 	for _, arg := range invocation.Arguments() {
 		if !arg.EnvironmentDerived {
 			continue
 		}
 		if value, ok := arg.Value.AsString(); ok {
-			s.remember(value)
+			s.secrets.remember(value)
 		}
 		if values, ok := arg.Value.AsStringList(); ok {
 			for _, value := range values {
-				s.remember(value)
+				s.secrets.remember(value)
 			}
 		}
 		// Scalars keep the resolver's provenance too, even when authored as numbers.
 		if arg.Value.Kind() != domain.StringKind && arg.Value.Kind() != domain.StringListKind {
 			encoded, err := stringifyJSON(s.vm, preparedValue(s.vm, arg.Value))
 			if err == nil {
-				s.remember(string(encoded))
+				s.secrets.remember(string(encoded))
 			}
 		}
 	}
-}
-
-func (s *executionSession) mask(text string) string {
-	values := make([]string, 0, len(s.secrets))
-	for value := range s.secrets {
-		values = append(values, value)
-	}
-	sort.Slice(values, func(i int, j int) bool {
-		return len(values[i]) > len(values[j])
-	})
-	// Replace longer secrets first to avoid partially masking a containing value.
-	for _, value := range values {
-		text = strings.ReplaceAll(text, value, "***")
-	}
-	return text
 }

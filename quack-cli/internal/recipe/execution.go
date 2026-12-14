@@ -44,7 +44,7 @@ type executionSession struct {
 	ctx                 context.Context
 	remote              domain.RemoteState
 	fatal               *domain.Outcome
-	secrets             map[string]bool
+	secrets             secrets
 	steps               domain.StepID
 	failures            map[*goja.Object]domain.StepID
 }
@@ -69,7 +69,7 @@ func (p *Program) newSession(ctx context.Context, facts runner.RecipeEnvironment
 	facts.TargetVariables = maps.Clone(facts.TargetVariables)
 	s := &executionSession{
 		vm: goja.New(), facts: facts, recipes: map[string]registeredRecipe{}, selected: map[string]bool{},
-		registered: map[string]string{}, secrets: map[string]bool{}, remote: domain.RemoteNotSent,
+		registered: map[string]string{}, remote: domain.RemoteNotSent,
 		failures: map[*goja.Object]domain.StepID{},
 	}
 	s.vm.SetMaxCallStackSize(10000)
@@ -450,7 +450,7 @@ func (s *executionSession) step(kind domain.StepKind, label string, name string,
 
 func (s *executionSession) beginStep(kind domain.StepKind, label string) (domain.StepID, time.Time) {
 	s.steps++
-	if err := s.onEvent(domain.StepStarted{Step: s.steps, Kind: kind, Label: label}); err != nil {
+	if err := s.onEvent(domain.StepStarted{Step: s.steps, Kind: kind, Label: s.secrets.maskText(label)}); err != nil {
 		s.accept(s.emissionFailure(err))
 	}
 	return s.steps, time.Now()
@@ -466,8 +466,8 @@ func (s *executionSession) finishStep(
 	switch outcome.Status {
 	case domain.RunOK:
 		finished.Status = domain.StepOK
-		finished.Message = outcome.Message
-		finished.Data = slices.Clone(outcome.Data)
+		finished.Message = s.secrets.maskText(outcome.Message)
+		finished.Data = s.secrets.maskJSON(outcome.Data)
 	case domain.RunCanceled, domain.RunDeliveryFailed:
 		finished.Status = domain.StepCanceled
 	default:
@@ -476,8 +476,14 @@ func (s *executionSession) finishStep(
 		if finished.Code == "" {
 			finished.Code = "recipe_failed"
 		}
-		finished.Message = outcome.Message
-		finished.Command = command
+		finished.Message = s.secrets.maskText(outcome.Message)
+		if command != nil {
+			finished.Command = &domain.CommandResult{
+				ExitCode: command.ExitCode,
+				Stdout:   s.secrets.maskText(command.Stdout),
+				Stderr:   s.secrets.maskText(command.Stderr),
+			}
+		}
 	}
 	s.remote = mergeRemote(s.remote, outcome.Remote)
 	if err := s.onEvent(finished); err != nil && finished.Status != domain.StepCanceled {
@@ -568,14 +574,14 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 		}
 	}
 	if err != nil {
-		step, started := s.beginStep(domain.StepAction, s.mask(id))
+		step, started := s.beginStep(domain.StepAction, id)
 		panic(s.finishStep(step, started, domain.Outcome{Status: domain.RunError, Code: "preparation_failed", Message: err.Error()}, nil))
 	}
 	words := []string{id}
 	for _, name := range slices.Sorted(maps.Keys(labels)) {
 		words = append(words, name+"="+labels[name])
 	}
-	step, started := s.beginStep(domain.StepAction, s.mask(strings.Join(words, " ")))
+	step, started := s.beginStep(domain.StepAction, strings.Join(words, " "))
 	response, err := s.call(s.ctx, identity, inputs)
 	outcome := response.Outcome
 	logs := response.Logs
@@ -612,9 +618,8 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 }
 
 func (s *executionSession) command(kind domain.StepKind, name string, text string) string {
-	id, started := s.beginStep(kind, s.mask(text))
+	id, started := s.beginStep(kind, text)
 	outcome := s.helper(s.ctx, s.invocation, name, helperArguments{Text: text}, s.onEvent)
-	// The recipe gets unmasked output. Only the step event is masked.
 	output := outcome.Data
 	outcome.Data = nil
 	var result domain.CommandResult
@@ -624,7 +629,7 @@ func (s *executionSession) command(kind domain.StepKind, name string, text strin
 			panic(s.vm.NewTypeError(err.Error()))
 		}
 		if result.ExitCode != 0 {
-			exited = &domain.CommandResult{ExitCode: result.ExitCode, Stdout: s.mask(result.Stdout), Stderr: s.mask(result.Stderr)}
+			exited = &result
 			outcome = domain.Outcome{
 				Status:  domain.RunError,
 				Code:    "command_failed",

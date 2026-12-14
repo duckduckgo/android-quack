@@ -209,6 +209,58 @@ func TestStepLabelsMaskEnvironmentValues(t *testing.T) {
 	assert.Equal(t, "out login *** ***", events[4].(domain.StepFinished).Command.Stdout)
 }
 
+func TestStepResultsMaskEnvironmentValues(t *testing.T) {
+	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){
+  const reply=q.runAction('echo',{number:1,title:q.env.TOKEN})
+  q.log(reply.message+' '+reply.data.title)
+  try{q.runAction('echo',{number:2,title:q.env.TOKEN})}catch(e){q.log(e.message)}
+ }})`, map[string]string{"TOKEN": "secret-value"})
+	app.Executor = recipeAction(func(
+		ctx context.Context,
+		invocation domain.PreparedInvocation,
+		onLog func(log domain.Log) error,
+	) (domain.Outcome, *runner.ExecutionFailure) {
+		number, _ := invocation.Arguments()["number"].Value.AsLong()
+		title, _ := invocation.Arguments()["title"].Value.AsString()
+		if number == 2 {
+			return domain.Outcome{Status: domain.RunError, Remote: domain.RemoteReplied, Code: "denied", Message: "denied " + title}, nil
+		}
+		return domain.Outcome{
+			Status:  domain.RunOK,
+			Remote:  domain.RemoteReplied,
+			Message: "Hello, " + title,
+			Data:    json.RawMessage(`{"title":"` + title + `","amount":1.50}`),
+		}, nil
+	})
+	var events []domain.Event
+
+	outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
+
+	require.NoError(t, err)
+	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
+	assert.Equal(t, []domain.Event{
+		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "echo number=1 title=***"},
+		domain.StepFinished{Step: 1, Status: domain.StepOK, Message: "Hello, ***", Data: json.RawMessage(`{"title":"***","amount":1.50}`)},
+		domain.Log{Message: "Hello, secret-value secret-value"},
+		domain.StepStarted{Step: 2, Kind: domain.StepAction, Label: "echo number=2 title=***"},
+		domain.StepFinished{Step: 2, Status: domain.StepFailed, Code: "denied", Message: "denied ***"},
+		domain.Log{Message: "denied secret-value"},
+	}, events)
+}
+
+func TestStepLabelsMaskEscapedEnvironmentValues(t *testing.T) {
+	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){
+  q.runAction('echo',{number:1,tags:[q.env.TOKEN]})
+ }})`, map[string]string{"TOKEN": `pa"ss\word`})
+	var events []domain.Event
+
+	outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
+
+	require.NoError(t, err)
+	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
+	assert.Equal(t, domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: `echo number=1 tags=["***"]`}, events[0])
+}
+
 func TestWaitCancellationFinishesTheStepCanceled(t *testing.T) {
 	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){try{q.wait('1h')}catch{}q.wait(0)}})`, nil)
 	ctx, cancel := context.WithCancel(context.Background())
