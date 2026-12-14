@@ -60,7 +60,6 @@ func (m *model) startActivity() tea.Cmd {
 			case domain.StepStarted:
 				log = domain.Log{Message: string(event.Kind) + ": " + event.Label}
 			default:
-				// The activity log shows step starts only.
 				return nil
 			}
 			select {

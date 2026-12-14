@@ -14,8 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// scriptedRecipe is a recipe program that emits fixed events and returns a fixed
-// outcome, standing in for the recipe runtime.
 type scriptedRecipe struct {
 	events  []domain.Event
 	outcome domain.Outcome

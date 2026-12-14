@@ -302,9 +302,7 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 			return deliveryError
 		}
 		if err := ctx.Err(); err != nil {
-			// A step the subscriber saw start still gets its finish after
-			// cancellation. Its delivery is best effort and cannot replace the
-			// canceled outcome.
+			// A started step still reports its finish, without replacing the canceled outcome.
 			if finished, ok := event.(domain.StepFinished); ok && onEvent != nil {
 				_ = onEvent(finished)
 			}

@@ -46,9 +46,7 @@ type executionSession struct {
 	fatal               *domain.Outcome
 	secrets             map[string]bool
 	steps               domain.StepID
-	// failures maps each failed step's thrown error to the step, so Execute can
-	// tell whether that failure escaped the recipe.
-	failures map[*goja.Object]domain.StepID
+	failures            map[*goja.Object]domain.StepID
 }
 
 // Start initializes an independent runtime from the compiled source snapshot.
@@ -441,7 +439,6 @@ func (s *executionSession) accept(outcome domain.Outcome) {
 	}
 }
 
-// step runs a helper as a numbered step and throws its failure.
 func (s *executionSession) step(kind domain.StepKind, label string, name string, args helperArguments) {
 	s.effect()
 	id, started := s.beginStep(kind, label)
@@ -451,7 +448,6 @@ func (s *executionSession) step(kind domain.StepKind, label string, name string,
 	}
 }
 
-// beginStep numbers and reports a step. A delivery failure stops the recipe.
 func (s *executionSession) beginStep(kind domain.StepKind, label string) (domain.StepID, time.Time) {
 	s.steps++
 	if err := s.onEvent(domain.StepStarted{Step: s.steps, Kind: kind, Label: label}); err != nil {
@@ -460,10 +456,6 @@ func (s *executionSession) beginStep(kind domain.StepKind, label string) (domain
 	return s.steps, time.Now()
 }
 
-// finishStep reports how a step ended, applies its outcome to the session, and
-// returns the error to throw, or nil when the step succeeded. A failed step's
-// error is remembered so Execute can tell when it escapes the recipe. Command
-// is the nonzero exit of a shell or host command.
 func (s *executionSession) finishStep(
 	id domain.StepID,
 	started time.Time,
@@ -488,7 +480,6 @@ func (s *executionSession) finishStep(
 		finished.Command = command
 	}
 	s.remote = mergeRemote(s.remote, outcome.Remote)
-	// A canceled step's finish is best effort: the stream may already be broken.
 	if err := s.onEvent(finished); err != nil && finished.Status != domain.StepCanceled {
 		outcome = s.emissionFailure(err)
 	}
@@ -506,9 +497,8 @@ func (s *executionSession) finishStep(
 	return failure
 }
 
-// emissionFailure classifies a step event the runner refused. The runner refuses
-// events after cancellation, which must stay a cancellation.
 func (s *executionSession) emissionFailure(err error) domain.Outcome {
+	// The runner refuses events after cancellation, which must stay a cancellation.
 	if canceled := s.ctx.Err(); canceled != nil {
 		return domain.Outcome{Status: domain.RunCanceled, Remote: domain.RemoteNotSent, Message: canceled.Error(), Cause: canceled}
 	}
@@ -578,7 +568,6 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 		}
 	}
 	if err != nil {
-		// The call never starts, but the recipe can catch this failure, so it is still a step.
 		step, started := s.beginStep(domain.StepAction, s.mask(id))
 		panic(s.finishStep(step, started, domain.Outcome{Status: domain.RunError, Code: "preparation_failed", Message: err.Error()}, nil))
 	}
@@ -622,12 +611,10 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 	return result
 }
 
-// command runs a shell or host command as a step. The step spans the exit-code
-// check, so a nonzero exit fails the step with the masked command output.
 func (s *executionSession) command(kind domain.StepKind, name string, text string) string {
 	id, started := s.beginStep(kind, s.mask(text))
 	outcome := s.helper(s.ctx, s.invocation, name, helperArguments{Text: text}, s.onEvent)
-	// Command output reaches the recipe unmasked, and the step only as masked Command.
+	// The recipe gets unmasked output. Only the step event is masked.
 	output := outcome.Data
 	outcome.Data = nil
 	var result domain.CommandResult

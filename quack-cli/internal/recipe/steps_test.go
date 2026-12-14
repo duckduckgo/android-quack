@@ -13,10 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// recordEvents collects a run's events with step durations zeroed, so tests
-// compare the sequence exactly without controlling the clock.
 func recordEvents(events *[]domain.Event) func(domain.Event) error {
 	return func(event domain.Event) error {
+		// Durations come from the real clock.
 		if finished, ok := event.(domain.StepFinished); ok {
 			finished.Duration = 0
 			event = finished
@@ -26,8 +25,6 @@ func recordEvents(events *[]domain.Event) func(domain.Event) error {
 	}
 }
 
-// stepRecipe prepares a recipe whose echo action logs progress and returns its
-// number, and whose device shell fails every command with exit status 1.
 func stepRecipe(t *testing.T, body string, environment map[string]string) (runner.Runner, runner.PreparedInvocation) {
 	t.Helper()
 	platform := helperPlatform{shell: func(ctx context.Context, target domain.Target, text string) (domain.CommandResult, error) {

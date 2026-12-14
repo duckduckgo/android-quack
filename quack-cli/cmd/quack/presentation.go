@@ -374,9 +374,6 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	return 0
 }
 
-// runEvents renders one run's event stream. Human output goes to stderr and
-// remembers the running step, so its finish line repeats the label and action
-// logs inside it are indented.
 type runEvents struct {
 	presentation
 	running *domain.StepStarted
@@ -462,9 +459,6 @@ func (r *runEvents) write(event domain.Event) error {
 	return nil
 }
 
-// finishedText renders a finished step as its line and, for a failed command,
-// the command's standard error indented beneath. Details is empty when there is
-// nothing beneath the line.
 func finishedText(started domain.StepStarted, finished domain.StepFinished) (line string, details string) {
 	parts := []string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}
 	symbol := "✗"
@@ -483,7 +477,6 @@ func finishedText(started domain.StepStarted, finished domain.StepFinished) (lin
 		parts = append(parts, finished.Code+": "+finished.Message)
 	}
 	parts = append(parts, domain.ShortDuration(finished.Duration))
-	// A multi-line message continues indented, like the output beneath it.
 	line = symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+stepIndent)
 	if finished.Command != nil {
 		if stderr := strings.TrimRight(finished.Command.Stderr, "\n"); stderr != "" {
@@ -493,7 +486,6 @@ func finishedText(started domain.StepStarted, finished domain.StepFinished) (lin
 	return line, details
 }
 
-// red colors each line on its own, so a terminal resets the color before every newline.
 func red(text string) string {
 	return "\x1b[31m" + strings.ReplaceAll(text, "\n", "\x1b[0m\n\x1b[31m") + "\x1b[0m"
 }

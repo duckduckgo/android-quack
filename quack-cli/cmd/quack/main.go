@@ -34,8 +34,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 		stdout: stdout,
 		stderr: stderr,
 		jsonl:  c.output == "json",
-		// NO_COLOR turns color off: https://no-color.org
-		color: terminal(stderr) && os.Getenv("NO_COLOR") == "",
+		color:  terminal(stderr) && os.Getenv("NO_COLOR") == "",
 	}
 	if err != nil {
 		return p.fail("usage", err, 2)
