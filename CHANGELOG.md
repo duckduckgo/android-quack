@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Changed
 
 - `quack init` leaves an existing `config.toml` unchanged when it has `[[recipes]]` entries, and creates `recipes.ts` only when one of them lists it.
@@ -23,5 +25,6 @@ First public release. Quack runs debug actions in an Android app from your compu
 - TypeScript recipes that combine app actions with host and device operations. `quack init` sets them up in `.quack/`.
 - Homebrew formula in the `duckduckgo/android-quack` tap.
 
-[Unreleased]: https://github.com/duckduckgo/android-quack/compare/0.1.0...HEAD
+[Unreleased]: https://github.com/duckduckgo/android-quack/compare/0.1.1...HEAD
+[0.1.1]: https://github.com/duckduckgo/android-quack/releases/tag/0.1.1
 [0.1.0]: https://github.com/duckduckgo/android-quack/releases/tag/0.1.0
