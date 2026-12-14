@@ -54,7 +54,7 @@ func runScriptedRecipe(t *testing.T, jsonl bool) (int, string, string) {
 			domain.StepStarted{Step: 2, Kind: domain.StepWait, Label: "2s"},
 			domain.StepFinished{Step: 2, Status: domain.StepOK, Duration: 2 * time.Second},
 			domain.StepStarted{Step: 3, Kind: domain.StepApp, Label: "open"},
-			domain.StepFinished{Step: 3, Status: domain.StepFailed, Duration: 340 * time.Millisecond, Code: "open_app_failed", Message: "cannot open"},
+			domain.StepFinished{Step: 3, Status: domain.StepFailed, Duration: 340 * time.Millisecond, Code: "open_app_failed", Message: "cannot open\n  app is missing"},
 			domain.StepStarted{Step: 4, Kind: domain.StepShell, Label: "pm clear app"},
 			domain.StepFinished{
 				Step:     4,
@@ -103,7 +103,8 @@ between steps
 → wait: 2s
 ✓ wait: 2s · 2s
 → app: open
-✗ app: open · open_app_failed: cannot open · 340ms
+✗ app: open · open_app_failed: cannot open
+      app is missing · 340ms
 → shell: pm clear app
 ✗ shell: pm clear app · exit 1 · 803ms
     Error: denied
@@ -126,7 +127,7 @@ func TestJSONRunReportsStepEvents(t *testing.T) {
 {"type":"step","state":"started","id":2,"kind":"wait","label":"2s"}
 {"type":"step","state":"finished","id":2,"status":"ok","duration_ms":2000}
 {"type":"step","state":"started","id":3,"kind":"app","label":"open"}
-{"type":"step","state":"finished","id":3,"status":"failed","duration_ms":340,"code":"open_app_failed","message":"cannot open"}
+{"type":"step","state":"finished","id":3,"status":"failed","duration_ms":340,"code":"open_app_failed","message":"cannot open\n  app is missing"}
 {"type":"step","state":"started","id":4,"kind":"shell","label":"pm clear app"}
 {"type":"step","state":"finished","id":4,"status":"failed","duration_ms":803,"code":"command_failed","message":"command exited with status 1","command":{"exitCode":1,"stdout":"","stderr":"Error: denied\nhint: root\n"}}
 {"type":"step","state":"started","id":5,"kind":"wait","label":"1m00s"}

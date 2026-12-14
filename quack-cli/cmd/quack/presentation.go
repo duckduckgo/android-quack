@@ -474,7 +474,8 @@ func finishedText(started domain.StepStarted, finished domain.StepFinished) stri
 		parts = append(parts, finished.Code+": "+finished.Message)
 	}
 	parts = append(parts, domain.ShortDuration(finished.Duration))
-	text := symbol + " " + strings.Join(parts, " · ")
+	// A multi-line message continues indented, like the output beneath it.
+	text := symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+stepIndent)
 	if finished.Command != nil {
 		if stderr := strings.TrimRight(finished.Command.Stderr, "\n"); stderr != "" {
 			text += "\n" + indent(stderr)
