@@ -28,11 +28,12 @@ func actionCatalog(t *testing.T) domain.Catalog {
 }
 
 type actionClient struct {
-	executed bool
-	catalog  domain.Catalog
-	outcome  domain.Outcome
-	cancel   context.CancelFunc
-	duration time.Duration
+	executed         bool
+	catalog          domain.Catalog
+	outcome          domain.Outcome
+	cancel           context.CancelFunc
+	duration         time.Duration
+	describeDuration time.Duration
 }
 
 func (c *actionClient) Discover(ctx context.Context) ([]domain.Device, error) {
@@ -48,7 +49,12 @@ func (c *actionClient) Discover(ctx context.Context) ([]domain.Device, error) {
 }
 
 func (c *actionClient) Describe(ctx context.Context, target domain.Target) (runner.Description, error) {
-	return runner.Description{Catalog: c.catalog}, nil
+	select {
+	case <-time.After(c.describeDuration):
+		return runner.Description{Catalog: c.catalog}, nil
+	case <-ctx.Done():
+		return runner.Description{}, ctx.Err()
+	}
 }
 
 func (c *actionClient) Execute(

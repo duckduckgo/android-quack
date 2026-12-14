@@ -338,12 +338,13 @@ func (p presentation) invocation(invocation domain.PreparedInvocation) error {
 func (p presentation) runAction(
 	ctx context.Context,
 	timeout time.Duration,
+	runTimeout time.Duration,
 	app runner.Runner,
 	request domain.Invocation,
 	env map[string]string,
 ) int {
-	preparation, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	preparation, cancelPreparation := runner.WithLimit(ctx, timeout)
+	defer cancelPreparation()
 	prepared, err := app.Prepare(preparation, request, env)
 	if err != nil {
 		return p.fail("preparation", err, 1)
@@ -352,7 +353,9 @@ func (p presentation) runAction(
 		return p.fail("presentation", err, 1)
 	}
 	events := &runEvents{presentation: p, failedLines: map[domain.StepID]string{}}
-	outcome, err := app.Run(ctx, prepared, events.write)
+	execution, cancelExecution := runner.WithLimit(ctx, runTimeout)
+	defer cancelExecution()
+	outcome, err := app.Run(execution, prepared, events.write)
 	if err != nil {
 		return p.fail("execution", err, 1)
 	}

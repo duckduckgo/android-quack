@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -359,4 +360,39 @@ func TestShowDataOverridePreservesToggleDuringAndAfterTargetLoads(t *testing.T) 
 	m.Update(reload())
 
 	assert.True(t, m.preferences.ShowData)
+}
+
+type slowCatalog struct {
+	catalogClient
+	delay time.Duration
+}
+
+func (c slowCatalog) Discover(ctx context.Context) ([]domain.Device, error) {
+	select {
+	case <-time.After(c.delay):
+		return c.catalogClient.Discover(ctx)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestTimeoutLimitsOperationsUnlessZero(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		timeout  time.Duration
+		prepared bool
+	}{
+		{"limited", 10 * time.Millisecond, false},
+		{"zero", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := browser(t, capability(t, domain.ActionKind), nil)
+			m.app.Catalog = slowCatalog{catalogClient: m.app.Catalog.(catalogClient), delay: 100 * time.Millisecond}
+			m.options.Timeout = tc.timeout
+
+			m.Update(m.prepare()())
+
+			assert.Equal(t, tc.prepared, m.prepared.Valid())
+		})
+	}
 }

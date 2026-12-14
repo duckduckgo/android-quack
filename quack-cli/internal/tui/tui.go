@@ -28,7 +28,7 @@ type Preferences struct {
 // Nil streams use Bubble Tea's terminal defaults. Environment is copied when the
 // session starts. UI loads personal preferences for a selected target; nil uses
 // namespace grouping. Timeout bounds each discovery, catalog, preparation, or
-// app-opening operation. A nonpositive value uses ten seconds.
+// app-opening operation. Zero means no limit.
 // ShowData enables structured data initially, overriding personal preferences.
 // The session toggle remains available and survives target loads when ShowData is true.
 // Runs last until completion or cancellation.
@@ -156,9 +156,6 @@ type ioResult struct {
 }
 
 func newModel(ctx context.Context, app runner.Runner, options Options) *model {
-	if options.Timeout <= 0 {
-		options.Timeout = 10 * time.Second
-	}
 	options.Environment = maps.Clone(options.Environment)
 	query := textinput.New()
 	query.Prompt = "> "
@@ -206,7 +203,7 @@ func (m *model) invalidate() {
 
 func (m *model) operation(name string, work func(ctx context.Context) ioResult) tea.Cmd {
 	m.invalidate()
-	ctx, cancel := context.WithTimeout(m.ctx, m.options.Timeout)
+	ctx, cancel := runner.WithLimit(m.ctx, m.options.Timeout)
 	m.cancel = cancel
 	m.busy = true
 	generation := m.generation

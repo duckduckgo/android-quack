@@ -106,7 +106,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 	execution := ctx
 	if !interactive {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		ctx, cancel = runner.WithLimit(ctx, c.timeout)
 		defer cancel()
 	}
 	env := bootstrap.Environment()
@@ -158,7 +158,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 			Kind:    c.kind,
 			Inputs:  inputs,
 		}
-		return p.runAction(execution, c.timeout, app, request, env)
+		return p.runAction(execution, c.timeout, c.runTimeout, app, request, env)
 	}
 	if c.name == "devices" {
 		devices, err := app.Catalog.Discover(ctx)

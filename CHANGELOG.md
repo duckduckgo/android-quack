@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `quack run` and the terminal UI show each recipe step as it starts and finishes, including failures the recipe catches.
 - Run output is colored: green for success, yellow for warnings, red for errors. `NO_COLOR` turns it off.
 - `--output json` writes `step` events, and the `outcome` names the step whose failure ended the recipe.
+- `quack run --run-timeout` limits how long a run lasts, 5m by default.
+- `--timeout 0` and `--run-timeout 0` remove the limit.
 
 ### Changed
 

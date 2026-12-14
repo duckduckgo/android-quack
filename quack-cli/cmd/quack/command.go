@@ -28,7 +28,8 @@ Options may appear anywhere after COMMAND, before --:
   --app PACKAGE            Select an exact app
   --project ROOT           Select a project root containing .quack/config.toml
   --kind action|recipe     Select a capability kind for list or run
-  --timeout DURATION       Bound discovery and preparation; default 10s, must be positive
+  --timeout DURATION       Bound discovery and preparation; default 10s, 0 for no limit
+  --run-timeout DURATION   Bound how long run lasts; default 5m, 0 for no limit
   --output human|json      Human output by default; one JSON record per stdout line
   --help, -h               Show help: quack --help or quack COMMAND --help
 
@@ -48,23 +49,25 @@ Use quack help COMMAND or quack COMMAND --help for command help.
 `
 
 type command struct {
-	startup bool
-	help    bool
-	name    string
-	serial  string
-	pkg     string
-	project string
-	kind    domain.CapabilityKind
-	timeout time.Duration
-	output  string
-	user    bool
-	args    []string
+	startup    bool
+	help       bool
+	name       string
+	serial     string
+	pkg        string
+	project    string
+	kind       domain.CapabilityKind
+	timeout    time.Duration
+	runTimeout time.Duration
+	output     string
+	user       bool
+	args       []string
 }
 
 func parseCommand(args []string) (command, error) {
 	c := command{
-		timeout: 10 * time.Second,
-		output:  "human",
+		timeout:    10 * time.Second,
+		runTimeout: 5 * time.Minute,
+		output:     "human",
 	}
 	if len(args) == 0 {
 		c.startup, c.help = true, true
@@ -105,6 +108,7 @@ func parseCommand(args []string) (command, error) {
 		"project",
 		"kind",
 		"timeout",
+		"run-timeout",
 		"output",
 	} {
 		flags.Func(name, "", func(value string) (err error) {
@@ -131,12 +135,16 @@ func parseCommand(args []string) (command, error) {
 				c.kind = domain.CapabilityKind(value)
 			case "output":
 				c.output = value
-			case "timeout":
+			case "timeout", "run-timeout":
 				duration, err := time.ParseDuration(value)
-				if err != nil || duration <= 0 {
-					return errors.New("--timeout must be a positive duration")
+				if err != nil || duration < 0 {
+					return fmt.Errorf("--%s must be a duration of 0 or more", name)
 				}
-				c.timeout = duration
+				if name == "timeout" {
+					c.timeout = duration
+				} else {
+					c.runTimeout = duration
+				}
 			}
 			return nil
 		})
@@ -167,6 +175,9 @@ func parseCommand(args []string) (command, error) {
 	}
 	if _, ok := seen["kind"]; ok && c.name != "run" && c.name != "list" {
 		return c, errors.New("--kind applies to list and run")
+	}
+	if _, ok := seen["run-timeout"]; ok && c.name != "run" {
+		return c, errors.New("--run-timeout applies to run")
 	}
 	if c.user && c.name != "init" {
 		return c, errors.New("--user applies to init")

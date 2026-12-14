@@ -296,13 +296,13 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 			"expected no positional arguments",
 		},
 		{
-			"unbounded timeout",
+			"negative timeout",
 			[]string{
 				"devices",
 				"--timeout",
-				"0",
+				"-1s",
 			},
-			"--timeout must be a positive duration",
+			"--timeout must be a duration of 0 or more",
 		},
 	}
 	for _, tc := range cases {
@@ -736,7 +736,7 @@ func TestRunActionStreamsJSONLInOrderWithExactNumbers(t *testing.T) {
 		jsonl:  true,
 	}
 
-	status := p.runAction(context.Background(), time.Minute, app, domain.Invocation{
+	status := p.runAction(context.Background(), time.Minute, time.Minute, app, domain.Invocation{
 		Name: "inspect",
 	}, nil)
 
@@ -758,7 +758,51 @@ func TestRunTimeoutDoesNotLimitExecution(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	p := presentation{stdout: &stdout, stderr: &stderr}
 
-	status := p.runAction(context.Background(), 50*time.Millisecond, app, domain.Invocation{Name: "inspect"}, nil)
+	status := p.runAction(context.Background(), 50*time.Millisecond, time.Minute, app, domain.Invocation{Name: "inspect"}, nil)
+
+	assert.Equal(t, 0, status)
+	assert.Equal(t, "ok [replied]: done\n", stdout.String())
+}
+
+func TestRunTimeoutCancelsALongerRun(t *testing.T) {
+	client := &actionClient{catalog: actionCatalog(t), duration: time.Minute}
+	app := runner.Runner{Catalog: client, Executor: client}
+	var stdout, stderr bytes.Buffer
+	p := presentation{stdout: &stdout, stderr: &stderr}
+
+	status := p.runAction(context.Background(), time.Minute, 50*time.Millisecond, app, domain.Invocation{Name: "inspect"}, nil)
+
+	assert.Equal(t, 1, status)
+	assert.Equal(t, "canceled [unknown]: context deadline exceeded\n", stdout.String())
+}
+
+func TestZeroRunTimeoutLetsARunOutliveTheTimeout(t *testing.T) {
+	client := &actionClient{
+		catalog:  actionCatalog(t),
+		outcome:  domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"},
+		duration: 200 * time.Millisecond,
+	}
+	app := runner.Runner{Catalog: client, Executor: client}
+	var stdout, stderr bytes.Buffer
+	p := presentation{stdout: &stdout, stderr: &stderr}
+
+	status := p.runAction(context.Background(), 50*time.Millisecond, 0, app, domain.Invocation{Name: "inspect"}, nil)
+
+	assert.Equal(t, 0, status)
+	assert.Equal(t, "ok [replied]: done\n", stdout.String())
+}
+
+func TestZeroTimeoutDoesNotLimitPreparation(t *testing.T) {
+	client := &actionClient{
+		catalog:          actionCatalog(t),
+		outcome:          domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"},
+		describeDuration: 50 * time.Millisecond,
+	}
+	app := runner.Runner{Catalog: client, Executor: client}
+	var stdout, stderr bytes.Buffer
+	p := presentation{stdout: &stdout, stderr: &stderr}
+
+	status := p.runAction(context.Background(), 0, 0, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 0, status)
 	assert.Equal(t, "ok [replied]: done\n", stdout.String())
@@ -781,7 +825,7 @@ func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
 		stderr: &stderr,
 	}
 
-	status := p.runAction(ctx, time.Minute, app, domain.Invocation{
+	status := p.runAction(ctx, time.Minute, time.Minute, app, domain.Invocation{
 		Name: "inspect",
 	}, nil)
 

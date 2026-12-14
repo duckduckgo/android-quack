@@ -94,7 +94,7 @@ func TestJSONInvocationMasksExpandedListWithoutMaskingAppOutput(t *testing.T) {
 		},
 	}
 
-	status := p.runAction(context.Background(), time.Minute, runner.Runner{
+	status := p.runAction(context.Background(), time.Minute, time.Minute, runner.Runner{
 		Catalog:  client,
 		Executor: client,
 	}, request, map[string]string{
@@ -228,7 +228,7 @@ func TestFailedInvocationPresentationDoesNotExecute(t *testing.T) {
 		jsonl:  true,
 	}
 
-	status := p.runAction(context.Background(), time.Minute, runner.Runner{
+	status := p.runAction(context.Background(), time.Minute, time.Minute, runner.Runner{
 		Catalog:  client,
 		Executor: client,
 	}, domain.Invocation{
@@ -262,7 +262,7 @@ func TestFailedOutcomePresentationKeepsCompletedExecution(t *testing.T) {
 		stderr: &stderr,
 	}
 
-	status := p.runAction(context.Background(), time.Minute, runner.Runner{
+	status := p.runAction(context.Background(), time.Minute, time.Minute, runner.Runner{
 		Catalog:  client,
 		Executor: client,
 	}, domain.Invocation{
