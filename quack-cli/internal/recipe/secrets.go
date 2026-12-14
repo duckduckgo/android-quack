@@ -6,16 +6,20 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
-const masked = "***"
+const (
+	masked              = "***"
+	shortestSecretRunes = 6
+)
 
 type secrets struct {
 	values map[string]bool
 }
 
 func (s *secrets) remember(value string) {
-	if value == "" {
+	if utf8.RuneCountInString(value) < shortestSecretRunes {
 		return
 	}
 	if s.values == nil {

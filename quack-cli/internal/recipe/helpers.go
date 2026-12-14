@@ -167,12 +167,5 @@ func (s *executionSession) rememberArguments(invocation domain.PreparedInvocatio
 				s.secrets.remember(value)
 			}
 		}
-		// Scalars keep the resolver's provenance too, even when authored as numbers.
-		if arg.Value.Kind() != domain.StringKind && arg.Value.Kind() != domain.StringListKind {
-			encoded, err := stringifyJSON(s.vm, preparedValue(s.vm, arg.Value))
-			if err == nil {
-				s.secrets.remember(string(encoded))
-			}
-		}
 	}
 }

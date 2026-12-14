@@ -276,6 +276,55 @@ func TestEscapedFailureOutcomeMasksEnvironmentValues(t *testing.T) {
 	assert.Equal(t, events[1].(domain.StepFinished).Message, outcome.Message)
 }
 
+func TestOnlySecretLengthEnvironmentStringsAreMasked(t *testing.T) {
+	const text = "status 1 true en abcde abcdef 1234567"
+	for value, shown := range map[string]string{
+		"1":      text,
+		"true":   text,
+		"en":     text,
+		"abcde":  text,
+		"abcdef": "status 1 true en abcde *** 1234567",
+	} {
+		t.Run(value, func(t *testing.T) {
+			app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',params:{
+  short:{type:'string',env:'SHORT'},
+  count:{type:'number',env:'COUNT'}
+ },run(args){
+  q.env.SHORT
+  q.wait(1)
+  q.runAction('echo',{number:1,title:'status 1 true en abcde abcdef '+args.count})
+ }})`, map[string]string{"SHORT": value, "COUNT": "1234567"})
+			app.Executor = recipeAction(func(
+				ctx context.Context,
+				invocation domain.PreparedInvocation,
+				onLog func(log domain.Log) error,
+			) (domain.Outcome, *runner.ExecutionFailure) {
+				title, _ := invocation.Arguments()["title"].Value.AsString()
+				return domain.Outcome{
+					Status:  domain.RunError,
+					Remote:  domain.RemoteReplied,
+					Code:    "denied",
+					Message: "denied " + title,
+					Data:    json.RawMessage(`{"title":"` + title + `"}`),
+				}, nil
+			})
+			var events []domain.Event
+
+			outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
+
+			require.NoError(t, err)
+			assert.Equal(t, []domain.Event{
+				domain.StepStarted{Step: 1, Kind: domain.StepWait, Label: "1ms"},
+				domain.StepFinished{Step: 1, Status: domain.StepOK},
+				domain.StepStarted{Step: 2, Kind: domain.StepAction, Label: "echo number=1 title=" + shown},
+				domain.StepFinished{Step: 2, Status: domain.StepFailed, Code: "denied", Message: "denied " + shown},
+			}, events)
+			assert.Equal(t, "denied "+shown, outcome.Message)
+			assert.JSONEq(t, `{"title":"`+shown+`"}`, string(outcome.Data))
+		})
+	}
+}
+
 func TestStepLabelsMaskEscapedEnvironmentValues(t *testing.T) {
 	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){
   q.runAction('echo',{number:1,tags:[q.env.TOKEN]})
