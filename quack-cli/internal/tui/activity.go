@@ -14,13 +14,13 @@ import (
 )
 
 type activity struct {
-	ctx     context.Context
-	close   context.CancelFunc
-	events  chan activityEvent
-	outcome *domain.Outcome
-	started time.Time
-	step    *runningStep                   // The step running now, if any.
-	failed  map[domain.StepID]finishedStep // Failed steps, so an escaped failure can restyle its line.
+	ctx         context.Context
+	close       context.CancelFunc
+	events      chan activityEvent
+	outcome     *domain.Outcome
+	started     time.Time
+	runningStep *runningStep
+	failedSteps map[domain.StepID]finishedStep
 }
 
 type runningStep struct {
@@ -37,7 +37,7 @@ type finishedStep struct {
 
 type activityEvent struct {
 	generation uint64
-	event      domain.Event // Log, StepStarted, or StepFinished.
+	event      domain.Event
 	outcome    *domain.Outcome
 	err        error
 }
@@ -54,11 +54,11 @@ func (m *model) startActivity() tea.Cmd {
 	// can still reach the UI. Invalidating the activity ends both lifetimes.
 	lifetime, closeActivity := context.WithCancel(m.ctx)
 	a := &activity{
-		ctx:     lifetime,
-		close:   closeActivity,
-		events:  make(chan activityEvent, 64),
-		started: time.Now(),
-		failed:  map[domain.StepID]finishedStep{},
+		ctx:         lifetime,
+		close:       closeActivity,
+		events:      make(chan activityEvent, 64),
+		started:     time.Now(),
+		failedSteps: map[domain.StepID]finishedStep{},
 	}
 	m.log.add("\n" + selectedStyle.Render("› "+m.commandLine()))
 	m.activity = a
@@ -121,13 +121,13 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		if m.preferences.ShowData {
 			text += dataLines(e.Data)
 		}
-		if a.step != nil {
+		if a.runningStep != nil {
 			text = steptext.Indent(text)
 		}
 		m.log.add(text)
 	case domain.StepStarted:
-		a.step = &runningStep{started: e, at: time.Now()}
-		a.step.entry = m.log.add(m.runningLine(e))
+		a.runningStep = &runningStep{started: e, at: time.Now()}
+		a.runningStep.entry = m.log.add(m.runningLine(e))
 	case domain.StepFinished:
 		m.finishStep(e)
 	}
@@ -135,12 +135,12 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		a.outcome = event.outcome
 		m.busy = false
 		m.cancel = nil
-		if a.step != nil {
+		if a.runningStep != nil {
 			// Cancellation can drop the step's finish.
-			m.finishStep(domain.StepFinished{Step: a.step.started.Step, Status: domain.StepCanceled, Duration: time.Since(a.step.at)})
+			m.finishStep(domain.StepFinished{Step: a.runningStep.started.Step, Status: domain.StepCanceled, Duration: time.Since(a.runningStep.at)})
 		}
 		var text string
-		if escaped, named := a.failed[event.outcome.Step]; named {
+		if escaped, named := a.failedSteps[event.outcome.Step]; named {
 			m.log.replace(escaped.entry, styledStep(problemStyle, escaped.line, escaped.details))
 			text = "failed"
 			if event.outcome.Remote == domain.RemoteUnknown {
@@ -182,8 +182,8 @@ func (m *model) runningLine(started domain.StepStarted) string {
 }
 
 func (m *model) tickStep() {
-	if a := m.activity; a != nil && a.step != nil {
-		a.step.entry = m.log.replace(a.step.entry, m.runningLine(a.step.started))
+	if a := m.activity; a != nil && a.runningStep != nil {
+		a.runningStep.entry = m.log.replace(a.runningStep.entry, m.runningLine(a.runningStep.started))
 	}
 }
 
@@ -191,10 +191,10 @@ func (m *model) finishStep(finished domain.StepFinished) {
 	a := m.activity
 	started := domain.StepStarted{Step: finished.Step}
 	var running *logEntry
-	if a.step != nil && a.step.started.Step == finished.Step {
-		started, running = a.step.started, &a.step.entry
+	if a.runningStep != nil && a.runningStep.started.Step == finished.Step {
+		started, running = a.runningStep.started, &a.runningStep.entry
 	}
-	a.step = nil
+	a.runningStep = nil
 	line, details := steptext.Finished(started, finished)
 	line, details = logText(line), logText(details)
 	style := lipgloss.NewStyle()
@@ -214,7 +214,7 @@ func (m *model) finishStep(finished domain.StepFinished) {
 		entry = m.log.add(text)
 	}
 	if finished.Status == domain.StepFailed {
-		a.failed[finished.Step] = finishedStep{entry: entry, line: line, details: details}
+		a.failedSteps[finished.Step] = finishedStep{entry: entry, line: line, details: details}
 	}
 }
 

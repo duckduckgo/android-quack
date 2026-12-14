@@ -18,16 +18,16 @@ const (
 )
 
 type sessionLog struct {
-	lines    []logLine
-	bytes    int // Original text, including ANSI and one LF between logical lines.
-	width    int
-	height   int
-	rows     []logRow
-	scrolled int
-	marked   *span
-	mouse    mouse
-	added    uint64 // ID of the newest entry.
-	evicted  uint64 // Entries up to this ID lost at least one line.
+	lines          []logLine
+	bytes          int // Original text, including ANSI and one LF between logical lines.
+	width          int
+	height         int
+	rows           []logRow
+	scrolled       int
+	marked         *span
+	mouse          mouse
+	newestEntry    uint64
+	evictedThrough uint64
 }
 
 type logEntry struct {
@@ -46,8 +46,8 @@ type logRow struct {
 }
 
 func (l *sessionLog) add(text string) logEntry {
-	l.added++
-	entry := logEntry{l.added}
+	l.newestEntry++
+	entry := logEntry{l.newestEntry}
 	lines, size, complete := newestLines(text)
 	if len(l.lines) > 0 {
 		size += l.bytes + 1
@@ -59,7 +59,7 @@ func (l *sessionLog) add(text string) logEntry {
 	}
 	l.dropFront(dropped)
 	if !complete {
-		l.evicted = entry.id
+		l.evictedThrough = entry.id
 	}
 
 	before := len(l.rows)
@@ -76,7 +76,7 @@ func (l *sessionLog) add(text string) logEntry {
 }
 
 func (l *sessionLog) replace(entry logEntry, text string) logEntry {
-	if entry.id <= l.evicted || entry.id > l.added {
+	if entry.id <= l.evictedThrough || entry.id > l.newestEntry {
 		return entry
 	}
 	i, _ := slices.BinarySearchFunc(l.lines, entry.id, func(line logLine, id uint64) int { return cmp.Compare(line.entry, id) })
@@ -115,7 +115,7 @@ func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 	dropped := 0
 	if !complete {
 		dropped = i
-		l.evicted = entry.id
+		l.evictedThrough = entry.id
 	}
 	for _, line := range l.lines[:dropped] {
 		size -= len(line.text) + 1
@@ -150,7 +150,7 @@ func (l *sessionLog) dropFront(lines int) {
 	if lines == 0 {
 		return
 	}
-	l.evicted = max(l.evicted, l.lines[lines-1].entry)
+	l.evictedThrough = max(l.evictedThrough, l.lines[lines-1].entry)
 	rows := 0
 	for _, line := range l.lines[:lines] {
 		rows += line.rows
@@ -197,7 +197,7 @@ func newestLines(text string) ([]logLine, int, bool) {
 
 func (l *sessionLog) clear() {
 	// Handles from before the clear must not reach new lines.
-	*l = sessionLog{width: l.width, height: l.height, added: l.added, evicted: l.added}
+	*l = sessionLog{width: l.width, height: l.height, newestEntry: l.newestEntry, evictedThrough: l.newestEntry}
 }
 
 func (l *sessionLog) resize(width int, height int) {
