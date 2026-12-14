@@ -349,7 +349,7 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	}
 	if line, failed := events.failedLines[outcome.Step]; failed && !p.jsonl {
 		if p.colorStderr {
-			line = errorTone.paint(line)
+			line = paint(steptext.Error, line)
 		}
 		if _, err := fmt.Fprintln(p.stderr, line); err != nil {
 			return p.fail("presentation", err, 1)
@@ -366,7 +366,7 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	} else {
 		line := fmt.Sprintf("%s [%s]: %s", outcome.Status, outcome.Remote, outcome.Message)
 		if p.colorStdout {
-			line = outcomeTone(outcome.Status).paint(line)
+			line = paint(steptext.OutcomeTone(outcome.Status), line)
 		}
 		_, err = fmt.Fprintln(p.stdout, line)
 		if err == nil && outcome.Code != "" {
@@ -464,7 +464,7 @@ func (r *runEvents) write(event domain.Event) error {
 			r.failedLines[event.Step] = line
 		}
 		if r.colorStderr {
-			line = finishedTone(event.Status).paint(line)
+			line = paint(steptext.FinishedTone(event.Status), line)
 		}
 		if details != "" {
 			line += "\n" + details
@@ -475,41 +475,14 @@ func (r *runEvents) write(event domain.Event) error {
 	return nil
 }
 
-type tone int
-
-const (
-	normalTone tone = iota
-	successTone
-	warningTone
-	errorTone
-)
-
-func finishedTone(status domain.StepStatus) tone {
-	if status == domain.StepOK {
-		return successTone
-	}
-	// The recipe may still catch a failure; the outcome decides whether it is an error.
-	return warningTone
-}
-
-func outcomeTone(status domain.RunStatus) tone {
-	switch status {
-	case domain.RunOK:
-		return successTone
-	case domain.RunCanceled:
-		return warningTone
-	}
-	return errorTone
-}
-
-func (t tone) paint(text string) string {
+func paint(tone steptext.Tone, text string) string {
 	var color string
-	switch t {
-	case successTone:
+	switch tone {
+	case steptext.Success:
 		color = "\x1b[32m"
-	case warningTone:
+	case steptext.Warning:
 		color = "\x1b[33m"
-	case errorTone:
+	case steptext.Error:
 		color = "\x1b[31m"
 	default:
 		return text

@@ -45,6 +45,41 @@ func Finished(started domain.StepStarted, finished domain.StepFinished) (line st
 	return line, details
 }
 
+// Tone is how strongly a run line asks for attention.
+type Tone int
+
+const (
+	// Normal is a line that needs no attention, such as a step that started.
+	Normal Tone = iota
+	// Success is a step or run that succeeded.
+	Success
+	// Warning is a failure the run survived or a cancellation.
+	Warning
+	// Error is the failure that ended the run.
+	Error
+)
+
+// FinishedTone is a finished step's tone before the run ends. A failed step is
+// a Warning because the recipe may still catch it. Callers show the step that
+// the outcome names as an Error.
+func FinishedTone(status domain.StepStatus) Tone {
+	if status == domain.StepOK {
+		return Success
+	}
+	return Warning
+}
+
+// OutcomeTone is the tone of a run that ended with status.
+func OutcomeTone(status domain.RunStatus) Tone {
+	switch status {
+	case domain.RunOK:
+		return Success
+	case domain.RunCanceled:
+		return Warning
+	}
+	return Error
+}
+
 // Indent prefixes every line of text with Indentation.
 func Indent(text string) string {
 	return Indentation + strings.ReplaceAll(text, "\n", "\n"+Indentation)

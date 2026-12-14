@@ -141,13 +141,12 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		}
 		var text string
 		if escaped, named := a.failedSteps[event.outcome.Step]; named {
-			m.log.replace(escaped.entry, styledStep(problemStyle, escaped.line, escaped.details))
+			m.log.replace(escaped.entry, styledStep(toneStyle(steptext.Error), escaped.line, escaped.details))
 			text = "failed"
 			if event.outcome.Remote == domain.RemoteUnknown {
 				// The action may still have run in the app.
 				text += " · remote=unknown"
 			}
-			text = problemStyle.Render(text)
 		} else {
 			text = logText(event.outcome.Message)
 			if text == "" {
@@ -158,9 +157,9 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 				if event.outcome.Code != "" {
 					text += " · " + event.outcome.Code
 				}
-				text = problemStyle.Render(text)
 			}
 		}
+		text = styledStep(toneStyle(steptext.OutcomeTone(event.outcome.Status)), text, "")
 		text += statusStyle.Render(" · " + domain.ShortDuration(time.Since(a.started)))
 		if m.preferences.ShowData {
 			text += dataLines(event.outcome.Data)
@@ -197,16 +196,10 @@ func (m *model) finishStep(finished domain.StepFinished) {
 	a.runningStep = nil
 	line, details := steptext.Finished(started, finished)
 	line, details = logText(line), logText(details)
-	style := lipgloss.NewStyle()
-	switch finished.Status {
-	case domain.StepFailed:
-		style = warningStyle
-	case domain.StepOK:
-		if m.preferences.ShowData && finished.Data != nil {
-			details = steptext.Indent(logText(string(finished.Data)))
-		}
+	if finished.Status == domain.StepOK && m.preferences.ShowData && finished.Data != nil {
+		details = steptext.Indent(logText(string(finished.Data)))
 	}
-	text := styledStep(style, line, details)
+	text := styledStep(toneStyle(steptext.FinishedTone(finished.Status)), line, details)
 	var entry logEntry
 	if running != nil {
 		entry = m.log.replace(*running, text)
@@ -216,6 +209,18 @@ func (m *model) finishStep(finished domain.StepFinished) {
 	if finished.Status == domain.StepFailed {
 		a.failedSteps[finished.Step] = finishedStep{entry: entry, line: line, details: details}
 	}
+}
+
+func toneStyle(tone steptext.Tone) lipgloss.Style {
+	switch tone {
+	case steptext.Success:
+		return successStyle
+	case steptext.Warning:
+		return warningStyle
+	case steptext.Error:
+		return problemStyle
+	}
+	return lipgloss.NewStyle()
 }
 
 // Styling each line on its own stops lipgloss padding them to one width.

@@ -115,6 +115,7 @@ func rowWith(t *testing.T, m *model, prefix string) string {
 
 const (
 	red    = "\x1b[31m"
+	green  = "\x1b[32m"
 	yellow = "\x1b[33m"
 )
 
@@ -132,6 +133,7 @@ func TestRecipeStepIsOneLineUpdatedInPlace(t *testing.T) {
 	step()
 	step()
 	assert.Equal(t, []string{"preparing", "⣾ action: app.login user=duck"}, runText(m))
+	assert.NotContains(t, rowWith(t, m, "⣾ action"), "\x1b[3")
 
 	m.Update(m.spinner.Tick())
 	step()
@@ -156,6 +158,10 @@ func TestRecipeStepIsOneLineUpdatedInPlace(t *testing.T) {
 	}, rows[:5])
 	assert.Regexp(t, runDuration, rows[5])
 	assert.True(t, strings.HasPrefix(rows[5], "done"))
+	assert.Contains(t, rowWith(t, m, "✓ action"), green)
+	assert.NotContains(t, rowWith(t, m, "    signing in"), "\x1b[3")
+	assert.NotContains(t, rowWith(t, m, "between steps"), "\x1b[3")
+	assert.Contains(t, rowWith(t, m, "done"), green)
 }
 
 func TestCaughtStepFailureStaysAWarning(t *testing.T) {
@@ -196,6 +202,12 @@ func TestEscapedStepFailureTurnsRedAndNamesNoReasonTwice(t *testing.T) {
 	assert.Contains(t, rowWith(t, m, "✗ app: open · open_app_failed: cannot open"), red)
 	assert.NotContains(t, rowWith(t, m, "✗ app: open · open_app_failed: cannot open"), yellow)
 	assert.Contains(t, rowWith(t, m, "failed"), red)
+}
+
+func TestFailedRunWithoutAStepIsRed(t *testing.T) {
+	m := runAll(t, false, domain.Outcome{Status: domain.RunTransportFailed, Remote: domain.RemoteNotSent, Code: "adb_failed", Message: "no device"})
+
+	assert.Contains(t, rowWith(t, m, "transport_failed: no device"), red)
 }
 
 func TestEscapedFailureKeepsUnknownRemoteState(t *testing.T) {
@@ -262,6 +274,9 @@ func TestCanceledStepShowsCanceled(t *testing.T) {
 	require.Len(t, rows, 2)
 	assert.Equal(t, "⊘ wait: 1m00s · canceled · 4.2s", rows[0])
 	assert.True(t, strings.HasPrefix(rows[1], "canceled: canceled · remote=not_sent · "), rows[1])
+	assert.Contains(t, rowWith(t, m, "⊘ wait"), yellow)
+	assert.Contains(t, rowWith(t, m, "canceled: canceled"), yellow)
+	assert.NotContains(t, rowWith(t, m, "canceled: canceled"), red)
 }
 
 func TestStepLeftRunningWhenTheRunEndsShowsCanceled(t *testing.T) {
