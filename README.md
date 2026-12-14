@@ -225,7 +225,7 @@ Releases need the [`gh stack`](https://github.com/github/gh-stack) extension. Ad
 2. Merge the stack.
 3. Run `.scripts/tag_release.sh` and push the tag with the command it prints.
 
-Pushing the tag starts the release workflow. It publishes the library to Maven Central, creates the GitHub release with the CLI archive, and updates the Homebrew formula.
+Pushing the tag starts the release workflow. It publishes the library to Maven Central, creates the GitHub release with the CLI archives, and updates the Homebrew formula.
 
 ## License
 

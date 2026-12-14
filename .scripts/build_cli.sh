@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds a universal macOS archive into quack-cli/build/dist.
-# The archive holds the binary, the license and the notices of the Go modules linked in.
-# It needs macOS for lipo.
+# Builds macOS archives for arm64 and x86_64 into quack-cli/build/dist.
+# Each archive holds the binary, the license and the notices of the Go modules linked in.
 
 cd "$(dirname "$0")/.."
 
@@ -50,7 +49,7 @@ binary=quack
 
 build "$binary" darwin arm64 "$work/$binary-darwin-arm64"
 build "$binary" darwin amd64 "$work/$binary-darwin-amd64"
-lipo -create -output "$work/$binary-macos" "$work/$binary-darwin-arm64" "$work/$binary-darwin-amd64"
-package "$binary" macos "$work/$binary-macos"
+package "$binary" macos-arm64 "$work/$binary-darwin-arm64"
+package "$binary" macos-x86_64 "$work/$binary-darwin-amd64"
 
 ls -1 "$dist"

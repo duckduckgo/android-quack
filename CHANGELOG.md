@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The CLI ships as separate arm64 and x86_64 macOS archives instead of one universal archive. Homebrew downloads only the archive for your Mac, which halves the download.
+
 ## [0.1.1] - 2026-12-14
 
 ### Changed

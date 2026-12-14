@@ -76,7 +76,6 @@ jobs:
 
   build-cli:
     name: Build CLI
-    # lipo creates the universal macOS binary.
     runs-on: macos-latest
     needs: quality_check
     steps:
@@ -85,13 +84,13 @@ jobs:
         with:
           go-version-file: quack-cli/go.mod
           cache-dependency-path: quack-cli/go.sum
-      - name: Build CLI archive
+      - name: Build CLI archives
         run: ./.scripts/build_cli.sh
       - name: Upload CLI
         uses: actions/upload-artifact@v7.0.2
         with:
           name: cli
-          path: quack-cli/build/dist/quack-*-macos.tar.gz
+          path: quack-cli/build/dist/quack-*-macos-*.tar.gz
           if-no-files-found: error
 
   github-release:
@@ -137,10 +136,10 @@ jobs:
         with:
           path: release-source
           persist-credentials: false
-      - name: Download published CLI archive
+      - name: Download published CLI archives
         run: |
           mkdir -p "$RUNNER_TEMP/quack-release"
-          gh release download "$RELEASE_TAG" --pattern "quack-$RELEASE_TAG-macos.tar.gz" --dir "$RUNNER_TEMP/quack-release"
+          gh release download "$RELEASE_TAG" --pattern "quack-$RELEASE_TAG-macos-*.tar.gz" --dir "$RUNNER_TEMP/quack-release"
       - name: Check out current trunk
         uses: actions/checkout@v7.0.1
         with:
