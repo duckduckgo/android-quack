@@ -206,6 +206,23 @@ func TestEscapedStepFailureTurnsRedAndNamesNoReasonTwice(t *testing.T) {
 	assert.Contains(t, rowWith(t, m, "failed"), red)
 }
 
+func TestEscapedFailureKeepsUnknownRemoteState(t *testing.T) {
+	m := runAll(t, false, domain.Outcome{
+		Status:  domain.RunError,
+		Remote:  domain.RemoteUnknown,
+		Code:    "recipe_failed",
+		Message: "broken pipe",
+		Step:    1,
+	},
+		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "app.login"},
+		domain.StepFinished{Step: 1, Status: domain.StepFailed, Duration: 80 * time.Millisecond, Code: "recipe_failed", Message: "broken pipe"},
+	)
+
+	rows := runText(m)
+	require.Len(t, rows, 2)
+	assert.True(t, strings.HasPrefix(rows[1], "failed · remote=unknown · "), rows[1])
+}
+
 func TestFailedCommandShowsItsStandardErrorBeneath(t *testing.T) {
 	m := runAll(t, false, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied},
 		domain.StepStarted{Step: 1, Kind: domain.StepShell, Label: "pm clear app"},

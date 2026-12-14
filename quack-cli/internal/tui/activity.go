@@ -146,7 +146,12 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		if escaped, named := a.failed[event.outcome.Step]; named {
 			// The step line already shows the reason.
 			m.log.replace(escaped.entry, styledStep(problemStyle, escaped.line, escaped.details))
-			text = problemStyle.Render("failed")
+			text = "failed"
+			if event.outcome.Remote == domain.RemoteUnknown {
+				// The action may still have run in the app.
+				text += " · remote=unknown"
+			}
+			text = problemStyle.Render(text)
 		} else {
 			text = logText(event.outcome.Message)
 			if text == "" {
