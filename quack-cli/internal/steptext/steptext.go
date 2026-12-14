@@ -80,6 +80,42 @@ func OutcomeTone(status domain.RunStatus) Tone {
 	return Error
 }
 
+// StepExplains reports whether failed is the step failure that ended the run
+// with outcome, so that the step's line already gave the outcome's message and
+// code.
+func StepExplains(failed domain.StepFinished, outcome domain.Outcome) bool {
+	return outcome.Status != domain.RunOK && failed.Status == domain.StepFailed && failed.Step != 0 &&
+		failed.Step == outcome.Step && failed.Message == outcome.Message && failed.Code == outcome.Code
+}
+
+// OutcomeLine is the line that ends a run. When explained, a step line already
+// gave the reason for the failure, see StepExplains, and the line reads only
+// "failed".
+func OutcomeLine(outcome domain.Outcome, explained bool) string {
+	var line string
+	switch {
+	case outcome.Status == domain.RunOK:
+		line = outcome.Message
+		if line == "" {
+			line = "done"
+		}
+	case explained:
+		line = "failed"
+	default:
+		line = string(outcome.Status)
+		if outcome.Message != "" {
+			line += ": " + outcome.Message
+		}
+		if outcome.Code != "" {
+			line += " · " + outcome.Code
+		}
+	}
+	if outcome.Request == domain.RequestUnanswered {
+		line += " · the app may have run the action"
+	}
+	return line
+}
+
 // Indent prefixes every line of text with Indentation.
 func Indent(text string) string {
 	return Indentation + strings.ReplaceAll(text, "\n", "\n"+Indentation)

@@ -352,14 +352,16 @@ func (p presentation) runAction(
 	if err := p.invocation(prepared.Invocation()); err != nil {
 		return p.fail("presentation", err, 1)
 	}
-	events := &runEvents{presentation: p, failedLines: map[domain.StepID]string{}}
+	events := &runEvents{presentation: p, failedSteps: map[domain.StepID]failedStep{}}
 	execution, cancelExecution := runner.WithLimit(ctx, runTimeout)
 	defer cancelExecution()
 	outcome, err := app.Run(execution, prepared, events.write)
 	if err != nil {
 		return p.fail("execution", err, 1)
 	}
-	if line, failed := events.failedLines[outcome.Step]; failed && !p.jsonl {
+	failed, named := events.failedSteps[outcome.Step]
+	if named && !p.jsonl {
+		line := failed.line
 		if p.colorStderr {
 			line = paint(steptext.Error, line)
 		}
@@ -376,14 +378,12 @@ func (p presentation) runAction(
 			outcome,
 		})
 	} else {
-		line := fmt.Sprintf("%s [%s]: %s", outcome.Status, outcome.Remote, outcome.Message)
+		explained := steptext.StepExplains(failed.finished, outcome)
+		line := steptext.OutcomeLine(outcome, explained)
 		if p.colorStdout {
 			line = paint(steptext.OutcomeTone(outcome.Status), line)
 		}
 		_, err = fmt.Fprintln(p.stdout, line)
-		if err == nil && outcome.Code != "" {
-			_, err = fmt.Fprintln(p.stdout, "code:", outcome.Code)
-		}
 		if err == nil && outcome.Data != nil {
 			_, err = fmt.Fprintln(p.stdout, string(outcome.Data))
 		}
@@ -403,7 +403,12 @@ func (p presentation) runAction(
 type runEvents struct {
 	presentation
 	running     *domain.StepStarted
-	failedLines map[domain.StepID]string
+	failedSteps map[domain.StepID]failedStep
+}
+
+type failedStep struct {
+	line     string
+	finished domain.StepFinished
 }
 
 func (r *runEvents) write(event domain.Event) error {
@@ -473,7 +478,7 @@ func (r *runEvents) write(event domain.Event) error {
 		}
 		line, details := steptext.Finished(started, event)
 		if event.Status == domain.StepFailed {
-			r.failedLines[event.Step] = line
+			r.failedSteps[event.Step] = failedStep{line: line, finished: event}
 		}
 		if r.colorStderr {
 			line = paint(steptext.FinishedTone(event.Status), line)

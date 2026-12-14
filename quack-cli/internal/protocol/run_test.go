@@ -88,7 +88,7 @@ func TestReadReplyPreservesOrderedLogsExactDataAndFirstTerminal(t *testing.T) {
 	}, logs)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunOK,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Message: "done",
 		Data:    json.RawMessage(`{"number":18446744073709551617}`),
 	}, outcome)
@@ -105,7 +105,7 @@ func TestReadReplyRetainsAppErrorAndNullData(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Code:    "rejected",
 		Message: "User not found",
 		Data:    json.RawMessage("null"),
@@ -310,7 +310,7 @@ func TestReadReplyPreservesDataTokensAndPresence(t *testing.T) {
 			}, logs)
 			assert.Equal(t, domain.Outcome{
 				Status:  domain.RunOK,
-				Remote:  domain.RemoteReplied,
+				Request: domain.RequestAnswered,
 				Message: "done",
 				Data:    tc.data,
 			}, outcome)
@@ -328,7 +328,7 @@ func TestReadReplyDiscardsLogsWithoutCallback(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunOK,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Message: "done",
 	}, outcome)
 }

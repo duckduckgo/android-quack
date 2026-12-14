@@ -720,7 +720,7 @@ func TestRunActionStreamsJSONLInOrderWithExactNumbers(t *testing.T) {
 		catalog: actionCatalog(t),
 		outcome: domain.Outcome{
 			Status:  domain.RunOK,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Message: "done",
 			Data:    json.RawMessage(`18446744073709551617`),
 		},
@@ -743,7 +743,7 @@ func TestRunActionStreamsJSONLInOrderWithExactNumbers(t *testing.T) {
 	assert.Equal(t, 0, status)
 	assert.Equal(t, `{"type":"invocation","device":"phone","app":"com.example.debug","kind":"action","name":"inspect","arguments":{}}
 {"type":"log","message":"started","data":1.000000000000000001e-20}
-{"type":"outcome","status":"ok","remote":"replied","message":"done","data":18446744073709551617}
+{"type":"outcome","status":"ok","request":"answered","message":"done","data":18446744073709551617}
 `, stdout.String())
 	assert.Empty(t, stderr.String())
 }
@@ -751,7 +751,7 @@ func TestRunActionStreamsJSONLInOrderWithExactNumbers(t *testing.T) {
 func TestRunTimeoutDoesNotLimitExecution(t *testing.T) {
 	client := &actionClient{
 		catalog:  actionCatalog(t),
-		outcome:  domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"},
+		outcome:  domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "done"},
 		duration: 200 * time.Millisecond,
 	}
 	app := runner.Runner{Catalog: client, Executor: client}
@@ -761,7 +761,7 @@ func TestRunTimeoutDoesNotLimitExecution(t *testing.T) {
 	status := p.runAction(context.Background(), 50*time.Millisecond, time.Minute, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 0, status)
-	assert.Equal(t, "ok [replied]: done\n", stdout.String())
+	assert.Equal(t, "done\n", stdout.String())
 }
 
 func TestRunTimeoutCancelsALongerRun(t *testing.T) {
@@ -773,13 +773,13 @@ func TestRunTimeoutCancelsALongerRun(t *testing.T) {
 	status := p.runAction(context.Background(), time.Minute, 50*time.Millisecond, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 1, status)
-	assert.Equal(t, "canceled [unknown]: context deadline exceeded\n", stdout.String())
+	assert.Equal(t, "canceled: context deadline exceeded · the app may have run the action\n", stdout.String())
 }
 
 func TestZeroRunTimeoutLetsARunOutliveTheTimeout(t *testing.T) {
 	client := &actionClient{
 		catalog:  actionCatalog(t),
-		outcome:  domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"},
+		outcome:  domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "done"},
 		duration: 200 * time.Millisecond,
 	}
 	app := runner.Runner{Catalog: client, Executor: client}
@@ -789,13 +789,13 @@ func TestZeroRunTimeoutLetsARunOutliveTheTimeout(t *testing.T) {
 	status := p.runAction(context.Background(), 50*time.Millisecond, 0, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 0, status)
-	assert.Equal(t, "ok [replied]: done\n", stdout.String())
+	assert.Equal(t, "done\n", stdout.String())
 }
 
 func TestZeroTimeoutDoesNotLimitPreparation(t *testing.T) {
 	client := &actionClient{
 		catalog:          actionCatalog(t),
-		outcome:          domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"},
+		outcome:          domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "done"},
 		describeDuration: 50 * time.Millisecond,
 	}
 	app := runner.Runner{Catalog: client, Executor: client}
@@ -805,7 +805,7 @@ func TestZeroTimeoutDoesNotLimitPreparation(t *testing.T) {
 	status := p.runAction(context.Background(), 0, 0, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 0, status)
-	assert.Equal(t, "ok [replied]: done\n", stdout.String())
+	assert.Equal(t, "done\n", stdout.String())
 }
 
 func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
@@ -830,7 +830,7 @@ func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
 	}, nil)
 
 	assert.Equal(t, 130, status)
-	assert.Equal(t, "canceled [unknown]: context canceled\n", stdout.String())
+	assert.Equal(t, "canceled: context canceled · the app may have run the action\n", stdout.String())
 	assert.Equal(
 		t,
 		"started\n1.000000000000000001e-20\n",

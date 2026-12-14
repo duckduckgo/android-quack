@@ -51,7 +51,7 @@ func TestLongActionKeepsAppAliveAndJoinsWatchdogOnCompletion(t *testing.T) {
 	failure := <-failures
 
 	assert.Nil(t, failure)
-	assert.Equal(t, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"}, outcome)
+	assert.Equal(t, domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "done"}, outcome)
 	assert.Equal(t, "-s ready shell am start-foreground-service -n com.example.app/com.duckduckgo.quack.android.QuackService\n", command)
 	_, err = watchdog.Read(make([]byte, 1))
 	assert.ErrorIs(t, err, io.EOF)
@@ -89,7 +89,7 @@ func TestCancelLongActionStopsWatchdogAndClosesConnection(t *testing.T) {
 
 	require.NotNil(t, failure)
 	assert.ErrorIs(t, failure.Cause, context.Canceled)
-	assert.Equal(t, domain.RemoteUnknown, failure.Remote)
+	assert.Equal(t, domain.RequestUnanswered, failure.Request)
 	_, err = watchdog.Read(make([]byte, 1))
 	assert.ErrorIs(t, err, io.EOF)
 	assert.ErrorIs(t, <-closed, io.EOF)

@@ -295,13 +295,13 @@ func (c Client) Execute(
 	onLog func(log domain.Log) error,
 ) (domain.Outcome, *runner.ExecutionFailure) {
 	target := invocation.Target()
-	remote := domain.RemoteNotSent
+	request := domain.RequestNotSent
 	failed := func(cause error) (domain.Outcome, *runner.ExecutionFailure) {
 		disconnected := errors.Is(cause, io.EOF) || errors.Is(cause, io.ErrUnexpectedEOF) || errors.Is(cause, syscall.ECONNRESET) ||
 			errors.Is(cause, syscall.EPIPE)
 		return domain.Outcome{}, &runner.ExecutionFailure{
 			Cause:        cause,
-			Remote:       remote,
+			Request:      request,
 			Disconnected: disconnected,
 		}
 	}
@@ -319,7 +319,7 @@ func (c Client) Execute(
 			return err
 		}
 		// A failed write can still reach the app, so record uncertainty before sending.
-		remote = domain.RemoteUnknown
+		request = domain.RequestUnanswered
 		if _, err := conn.Write(payload); err != nil {
 			return &Error{
 				Op:     "send action",

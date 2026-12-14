@@ -243,7 +243,7 @@ type CatalogClient interface {
 // Runner.Run applies validation and terminal outcome policy around it.
 //
 // Execute returns an app reply with status domain.RunOK or domain.RunError and
-// domain.RemoteReplied, or a zero domain.Outcome and a nonnil ExecutionFailure.
+// domain.RequestAnswered, or a zero domain.Outcome and a nonnil ExecutionFailure.
 // It never selects a local terminal status. It invokes onLog synchronously in
 // order, stops at its first error, and delivers nothing after an app reply or
 // failure. A nil onLog discards logs. The callback must return before Execute
@@ -259,14 +259,14 @@ type Executor interface {
 }
 
 // ExecutionFailure records a local action exchange or recipe runtime failure.
-// Cause must be nonnil. For an action, Remote is domain.RemoteNotSent before
-// any request write attempt and domain.RemoteUnknown afterwards. For a recipe,
-// Remote aggregates its child action observations. Disconnected reports a peer
+// Cause must be nonnil. For an action, Request is domain.RequestNotSent before
+// any request write attempt and domain.RequestUnanswered afterwards. For a recipe,
+// Request aggregates its child action requests. Disconnected reports a peer
 // close or reset, independently of caller cancellation. Its zero value is invalid.
 // A nil pointer denotes an accepted terminal outcome.
 type ExecutionFailure struct {
 	Cause        error
-	Remote       domain.RemoteState
+	Request      domain.RequestState
 	Disconnected bool
 }
 
@@ -284,7 +284,7 @@ var ErrUnprepared = errors.New("invocation has not been prepared")
 //
 // A canceled context prevents execution. During execution, an accepted app reply
 // or callback error survives cancellation during cleanup. Otherwise cancellation
-// takes precedence over disconnect and transport failure. Remote certainty is
+// takes precedence over disconnect and transport failure. The request state is
 // retained independently of the terminal status.
 //
 // Events arrive synchronously in order before the outcome: action logs, recipe
@@ -315,7 +315,7 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 			if deliveryError != nil {
 				outcome := domain.Outcome{
 					Status:  domain.RunDeliveryFailed,
-					Remote:  domain.RemoteNotSent,
+					Request: domain.RequestNotSent,
 					Message: deliveryError.Error(),
 					Cause:   deliveryError,
 				}
@@ -332,7 +332,7 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 		if deliveryError != nil {
 			outcome = domain.Outcome{
 				Status:  domain.RunDeliveryFailed,
-				Remote:  outcome.Remote,
+				Request: outcome.Request,
 				Message: deliveryError.Error(),
 				Cause:   deliveryError,
 			}
@@ -340,7 +340,7 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 		if stopped != nil {
 			// A recipe cannot recover from canceled work or failed output delivery.
 			prior := *stopped
-			prior.Remote = outcome.Remote
+			prior.Request = outcome.Request
 			outcome = prior
 		}
 		if outcome.Status == domain.RunCanceled || outcome.Status == domain.RunDeliveryFailed {
@@ -358,24 +358,24 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 			return *stopped
 		}
 		if err := callContext.Err(); err != nil {
-			return finish(callContext, domain.Outcome{}, &ExecutionFailure{Cause: err, Remote: domain.RemoteNotSent})
+			return finish(callContext, domain.Outcome{}, &ExecutionFailure{Cause: err, Request: domain.RequestNotSent})
 		}
 		reply, failure := a.Executor.Execute(callContext, invocation, onActionLog)
 		return finish(callContext, reply, failure)
 	}
 	var outcome domain.Outcome
 	if err := ctx.Err(); err != nil {
-		outcome = finish(ctx, domain.Outcome{}, &ExecutionFailure{Cause: err, Remote: domain.RemoteNotSent})
+		outcome = finish(ctx, domain.Outcome{}, &ExecutionFailure{Cause: err, Request: domain.RequestNotSent})
 	} else if prepared.invocation.Capability().ID().Kind() == domain.ActionKind {
 		outcome = executeAction(ctx, prepared.invocation, func(entry domain.Log) error { return emit(entry) })
 	} else if prepared.scope.recipes == nil {
-		outcome = domain.Outcome{Status: domain.RunError, Remote: domain.RemoteNotSent,
+		outcome = domain.Outcome{Status: domain.RunError, Request: domain.RequestNotSent,
 			Code: "recipe_failed", Message: "recipe program is unavailable"}
 	} else {
 		var startErr error
 		session, startErr = prepared.scope.recipes.Start(ctx, prepared.scope.facts)
 		if startErr != nil {
-			outcome = finish(ctx, domain.Outcome{}, &ExecutionFailure{Cause: startErr, Remote: domain.RemoteNotSent})
+			outcome = finish(ctx, domain.Outcome{}, &ExecutionFailure{Cause: startErr, Request: domain.RequestNotSent})
 		} else {
 			reply, failure := session.Execute(ctx, prepared.invocation, func(
 				childContext context.Context,
@@ -413,7 +413,7 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 		if closeErr := session.Close(); closeErr != nil && outcome.Status == domain.RunOK {
 			outcome = domain.Outcome{
 				Status:  domain.RunError,
-				Remote:  outcome.Remote,
+				Request: outcome.Request,
 				Message: closeErr.Error(),
 				Cause:   closeErr,
 			}
@@ -438,7 +438,7 @@ func terminalOutcome(ctx context.Context, failure *ExecutionFailure, deliveryErr
 	}
 	return domain.Outcome{
 		Status:  status,
-		Remote:  failure.Remote,
+		Request: failure.Request,
 		Message: cause.Error(),
 		Cause:   cause,
 	}

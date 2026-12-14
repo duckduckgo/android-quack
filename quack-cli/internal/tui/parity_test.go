@@ -273,7 +273,7 @@ func TestEnterRunsTheSelectedCapabilityAndRetainsOutputAfterBrowsing(t *testing.
 		if err := onLog(domain.Log{Message: "execution log"}); err != nil {
 			return domain.Outcome{}, &runner.ExecutionFailure{Cause: err}
 		}
-		return domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "execution complete"}, nil
+		return domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "execution complete"}, nil
 	})
 	m.Update(tea.PasteMsg{Content: "account.delete"})
 

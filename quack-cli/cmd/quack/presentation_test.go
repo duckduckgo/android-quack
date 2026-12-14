@@ -76,7 +76,7 @@ func TestJSONInvocationMasksExpandedListWithoutMaskingAppOutput(t *testing.T) {
 		catalog: catalog,
 		outcome: domain.Outcome{
 			Status:  domain.RunOK,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Message: "secret",
 			Data:    json.RawMessage(`"secret"`),
 		},
@@ -107,7 +107,7 @@ func TestJSONInvocationMasksExpandedListWithoutMaskingAppOutput(t *testing.T) {
 		t,
 		`{"type":"invocation","device":"phone","app":"com.example.debug","kind":"action","name":"inspect","arguments":{"tags":"***"}}
 {"type":"log","message":"started","data":1.000000000000000001e-20}
-{"type":"outcome","status":"ok","remote":"replied","message":"secret","data":"secret"}
+{"type":"outcome","status":"ok","request":"answered","message":"secret","data":"secret"}
 `,
 		stdout.String(),
 	)
@@ -252,7 +252,7 @@ func TestFailedOutcomePresentationKeepsCompletedExecution(t *testing.T) {
 		catalog: actionCatalog(t),
 		outcome: domain.Outcome{
 			Status:  domain.RunOK,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Message: "done",
 		},
 	}

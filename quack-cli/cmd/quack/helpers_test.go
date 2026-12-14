@@ -68,20 +68,20 @@ func (c *actionClient) Execute(
 		Data:    json.RawMessage(`1.000000000000000001e-20`),
 	}); err != nil {
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  err,
-			Remote: domain.RemoteUnknown,
+			Cause:   err,
+			Request: domain.RequestUnanswered,
 		}
 	}
 	select {
 	case <-time.After(c.duration):
 	case <-ctx.Done():
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: domain.RemoteUnknown}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Request: domain.RequestUnanswered}
 	}
 	if c.cancel != nil {
 		c.cancel()
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  ctx.Err(),
-			Remote: domain.RemoteUnknown,
+			Cause:   ctx.Err(),
+			Request: domain.RequestUnanswered,
 		}
 	}
 	return c.outcome, nil

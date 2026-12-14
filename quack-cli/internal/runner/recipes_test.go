@@ -57,7 +57,7 @@ func TestNestedCallsUsePreparedCatalogEnvironmentAndTarget(t *testing.T) {
 			assert.Equal(t, "original", value)
 			return domain.Outcome{
 				Status:  domain.RunOK,
-				Remote:  domain.RemoteReplied,
+				Request: domain.RequestAnswered,
 				Message: "child completed",
 			}, nil
 		}),
@@ -82,7 +82,7 @@ func TestNestedCallsUsePreparedCatalogEnvironmentAndTarget(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunOK,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Message: "child completed",
 	}, outcome)
 	assert.Equal(t, 1, program.starts)
@@ -106,7 +106,7 @@ func TestRecipeCallRejectsAnotherRecipe(t *testing.T) {
 		if err != nil {
 			return domain.Outcome{
 				Status:  domain.RunError,
-				Remote:  domain.RemoteNotSent,
+				Request: domain.RequestNotSent,
 				Message: err.Error(),
 			}, nil
 		}
@@ -156,8 +156,8 @@ func TestRecipeCannotCatchDeliveryFailureAndRunAnotherChild(t *testing.T) {
 		_, err = call(ctx, action.ID(), nil)
 		require.NoError(t, err)
 		return domain.Outcome{
-			Status: domain.RunOK,
-			Remote: domain.RemoteUnknown,
+			Status:  domain.RunOK,
+			Request: domain.RequestUnanswered,
 		}, nil
 	}
 	app := runner.Runner{
@@ -178,8 +178,8 @@ func TestRecipeCannotCatchDeliveryFailureAndRunAnotherChild(t *testing.T) {
 				Message: "started",
 			})
 			return domain.Outcome{}, &runner.ExecutionFailure{
-				Cause:  err,
-				Remote: domain.RemoteUnknown,
+				Cause:   err,
+				Request: domain.RequestUnanswered,
 			}
 		}),
 	}
@@ -195,7 +195,7 @@ func TestRecipeCannotCatchDeliveryFailureAndRunAnotherChild(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunDeliveryFailed,
-		Remote:  domain.RemoteUnknown,
+		Request: domain.RequestUnanswered,
 		Message: "output closed",
 		Cause:   sinkError,
 	}, outcome)
@@ -224,7 +224,7 @@ func TestRecipeLogDeliveryFailureRetainsCauseAndBlocksChildren(t *testing.T) {
 		assert.Equal(t, domain.RunDeliveryFailed, child.Outcome.Status)
 		return domain.Outcome{
 			Status:  domain.RunDeliveryFailed,
-			Remote:  domain.RemoteNotSent,
+			Request: domain.RequestNotSent,
 			Message: "serialized failure",
 		}, nil
 	}
@@ -257,7 +257,7 @@ func TestRecipeLogDeliveryFailureRetainsCauseAndBlocksChildren(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunDeliveryFailed,
-		Remote:  domain.RemoteNotSent,
+		Request: domain.RequestNotSent,
 		Message: "output closed",
 		Cause:   sinkError,
 	}, outcome)
@@ -286,7 +286,7 @@ func TestMissingRecipeProgramReturnsTerminalOutcome(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteNotSent,
+		Request: domain.RequestNotSent,
 		Code:    "recipe_failed",
 		Message: "recipe program is unavailable",
 	}, outcome)
@@ -312,7 +312,7 @@ func TestRecipeCannotCatchCanceledActionAndRunAnother(t *testing.T) {
 		child, err = call(ctx, action.ID(), nil)
 		require.NoError(t, err)
 		assert.Equal(t, domain.RunCanceled, child.Outcome.Status)
-		return domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteNotSent}, nil
+		return domain.Outcome{Status: domain.RunOK, Request: domain.RequestNotSent}, nil
 	}
 	app := runner.Runner{
 		Catalog: client,
@@ -336,7 +336,7 @@ func TestRecipeCannotCatchCanceledActionAndRunAnother(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.RunCanceled, outcome.Status)
 	assert.ErrorIs(t, outcome.Cause, context.Canceled)
-	assert.Equal(t, domain.RemoteNotSent, outcome.Remote)
+	assert.Equal(t, domain.RequestNotSent, outcome.Request)
 	assert.Equal(t, 1, program.starts)
 	assert.True(t, program.closed)
 }
@@ -351,7 +351,7 @@ func TestActionCallReturnsOrderedLogsWithIndependentExactData(t *testing.T) {
 		{Message: "null", Data: json.RawMessage(`null`)},
 		{Message: "absent"},
 	}
-	terminal := domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done"}
+	terminal := domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "done"}
 	var result runner.ActionResult
 	var delivered []domain.Log
 	program := &recipeProgram{}
