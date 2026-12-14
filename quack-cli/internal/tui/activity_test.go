@@ -60,7 +60,7 @@ func TestActivityStreamsLogsBeforeOutcome(t *testing.T) {
 		if err := onLog(domain.Log{Message: "first", Data: data}); err != nil {
 			panic(err)
 		}
-		return domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "complete", Data: data}, nil
+		return domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "complete", Data: data}, nil
 	})
 	m.preferences.ShowData = true
 
@@ -73,7 +73,7 @@ func TestActivityStreamsLogsBeforeOutcome(t *testing.T) {
 	assert.NotContains(t, first, "complete")
 	assert.Equal(
 		t,
-		&domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "complete", Data: data},
+		&domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "complete", Data: data},
 		m.activity.outcome,
 	)
 	assert.False(t, m.busy)
@@ -93,7 +93,7 @@ func TestActivityCancellationWaitsForExecutorCleanup(t *testing.T) {
 		}
 		<-ctx.Done()
 		close(released)
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: domain.RemoteUnknown}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Request: domain.RequestUnanswered}
 	})
 	_, next = m.Update(next())
 
@@ -102,7 +102,7 @@ func TestActivityCancellationWaitsForExecutorCleanup(t *testing.T) {
 	<-done
 
 	assert.Equal(t, domain.RunCanceled, m.activity.outcome.Status)
-	assert.Equal(t, domain.RemoteUnknown, m.activity.outcome.Remote)
+	assert.Equal(t, domain.RequestUnanswered, m.activity.outcome.Request)
 	assert.False(t, m.busy)
 	select {
 	case <-released:
@@ -121,7 +121,7 @@ func TestSessionExitReleasesBlockedLogDelivery(t *testing.T) {
 		close(entered)
 		for {
 			if err := onLog(domain.Log{Message: "stream"}); err != nil {
-				return domain.Outcome{}, &runner.ExecutionFailure{Cause: err, Remote: domain.RemoteUnknown}
+				return domain.Outcome{}, &runner.ExecutionFailure{Cause: err, Request: domain.RequestUnanswered}
 			}
 		}
 	})
@@ -148,7 +148,7 @@ func TestTargetChangeCancelsActiveRun(t *testing.T) {
 			panic(err)
 		}
 		<-ctx.Done()
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: domain.RemoteUnknown}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Request: domain.RequestUnanswered}
 	})
 	_, next = m.Update(next())
 	target := domain.Target{Serial: "device-2", Package: "com.example.other"}
@@ -173,7 +173,7 @@ func TestDeviceLossCancelsRunAndInvalidatesCatalog(t *testing.T) {
 			panic(err)
 		}
 		<-ctx.Done()
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: domain.RemoteUnknown}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Request: domain.RequestUnanswered}
 	})
 	_, next = m.Update(next())
 
@@ -196,7 +196,7 @@ func TestDisconnectedOutcomeRemainsInspectable(t *testing.T) {
 		return domain.Outcome{}, &runner.ExecutionFailure{
 			Cause:        errors.New("peer closed"),
 			Disconnected: true,
-			Remote:       domain.RemoteUnknown,
+			Request:      domain.RequestUnanswered,
 		}
 	})
 
@@ -266,7 +266,7 @@ func TestQuittingCompletedActivityCanRenderBeforeQuitCommand(t *testing.T) {
 		invocation domain.PreparedInvocation,
 		onLog func(log domain.Log) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
-		return domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied}, nil
+		return domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered}, nil
 	})
 	m.Update(next())
 	<-done

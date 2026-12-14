@@ -40,7 +40,7 @@ func TestExecuteRejectsRequestAboveEncodedByteLimitBeforeIO(t *testing.T) {
 	assert.Equal(t, prepared.Target(), problem.Target)
 	assert.EqualError(t, problem.Cause, "request exceeds 65536 bytes")
 	assert.False(t, failure.Disconnected)
-	assert.Equal(t, domain.RemoteNotSent, failure.Remote)
+	assert.Equal(t, domain.RequestNotSent, failure.Request)
 }
 
 func TestRunDeliversRequestLogsAndOutcomeAndClosesConnection(t *testing.T) {
@@ -78,7 +78,7 @@ func TestRunDeliversRequestLogsAndOutcomeAndClosesConnection(t *testing.T) {
 	}, logs)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunOK,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Message: "done",
 	}, outcome)
 	assert.ErrorIs(t, <-closed, io.EOF)
@@ -105,7 +105,7 @@ func TestExecuteRejectsBrokenReplyAndClosesConnection(t *testing.T) {
 	assert.Equal(t, "read action reply", problem.Op)
 	assert.EqualError(t, problem.Cause, "result.code: missing required field")
 	assert.False(t, failure.Disconnected)
-	assert.Equal(t, domain.RemoteUnknown, failure.Remote)
+	assert.Equal(t, domain.RequestUnanswered, failure.Request)
 	assert.ErrorIs(t, <-closed, io.EOF)
 }
 
@@ -130,7 +130,7 @@ func TestRunCancellationAfterDispatchClosesConnection(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.RunCanceled, outcome.Status)
-	assert.Equal(t, domain.RemoteUnknown, outcome.Remote)
+	assert.Equal(t, domain.RequestUnanswered, outcome.Request)
 	assert.ErrorIs(t, outcome.Cause, context.Canceled)
 	assert.ErrorIs(t, <-closed, io.EOF)
 }
@@ -174,7 +174,7 @@ func TestExecuteReportsDisconnectsAndMalformedFrames(t *testing.T) {
 			require.NotNil(t, failure)
 			assert.Equal(t, domain.Outcome{}, outcome)
 			assert.Equal(t, tc.disconnected, failure.Disconnected)
-			assert.Equal(t, domain.RemoteUnknown, failure.Remote)
+			assert.Equal(t, domain.RequestUnanswered, failure.Request)
 			require.Error(t, failure.Cause)
 			if tc.cause != nil {
 				assert.ErrorIs(t, failure.Cause, tc.cause)
@@ -213,7 +213,7 @@ func TestExecuteHelloFailureDoesNotDispatch(t *testing.T) {
 			require.NotNil(t, failure)
 			assert.Equal(t, domain.Outcome{}, outcome)
 			assert.Equal(t, tc.disconnected, failure.Disconnected)
-			assert.Equal(t, domain.RemoteNotSent, failure.Remote)
+			assert.Equal(t, domain.RequestNotSent, failure.Request)
 			require.Error(t, failure.Cause)
 		})
 	}
@@ -233,7 +233,7 @@ func TestExecuteResetDisconnectsWithUnknownCompletion(t *testing.T) {
 	require.NotNil(t, failure)
 	assert.Equal(t, domain.Outcome{}, outcome)
 	assert.True(t, failure.Disconnected)
-	assert.Equal(t, domain.RemoteUnknown, failure.Remote)
+	assert.Equal(t, domain.RequestUnanswered, failure.Request)
 	assert.ErrorIs(t, failure.Cause, syscall.ECONNRESET)
 }
 
@@ -263,7 +263,7 @@ func TestExecuteCallbackErrorStopsReadingAndClosesConnection(t *testing.T) {
 			Message: "first",
 		},
 	}, logs)
-	assert.Equal(t, domain.RemoteUnknown, failure.Remote)
+	assert.Equal(t, domain.RequestUnanswered, failure.Request)
 	assert.ErrorIs(t, failure.Cause, sinkError)
 	assert.ErrorIs(t, <-closed, io.EOF)
 }
@@ -289,7 +289,7 @@ func TestExecuteRejectsPreparedRecipeBeforeIO(t *testing.T) {
 
 	assert.Equal(t, domain.Outcome{}, outcome)
 	require.NotNil(t, failure)
-	assert.Equal(t, domain.RemoteNotSent, failure.Remote)
+	assert.Equal(t, domain.RequestNotSent, failure.Request)
 	var problem *android.Error
 	require.ErrorAs(t, failure.Cause, &problem)
 	assert.Equal(t, "encode action", problem.Op)

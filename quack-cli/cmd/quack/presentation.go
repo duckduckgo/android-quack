@@ -376,7 +376,7 @@ func (p presentation) runAction(
 			outcome,
 		})
 	} else {
-		line := fmt.Sprintf("%s [%s]: %s", outcome.Status, outcome.Remote, outcome.Message)
+		line := fmt.Sprintf("%s [%s]: %s", outcome.Status, outcome.Request, outcome.Message)
 		if p.colorStdout {
 			line = paint(steptext.OutcomeTone(outcome.Status), line)
 		}

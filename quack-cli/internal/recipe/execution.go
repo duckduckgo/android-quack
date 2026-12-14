@@ -42,7 +42,7 @@ type executionSession struct {
 	call                runner.ActionCall
 	onEvent             func(event domain.Event) error
 	ctx                 context.Context
-	remote              domain.RemoteState
+	request             domain.RequestState
 	fatal               *domain.Outcome
 	secrets             secrets
 	steps               domain.StepID
@@ -69,7 +69,7 @@ func (p *Program) newSession(ctx context.Context, facts runner.RecipeEnvironment
 	facts.TargetVariables = maps.Clone(facts.TargetVariables)
 	s := &executionSession{
 		vm: goja.New(), facts: facts, recipes: map[string]registeredRecipe{}, selected: map[string]bool{},
-		registered: map[string]string{}, remote: domain.RemoteNotSent,
+		registered: map[string]string{}, request: domain.RequestNotSent,
 		failures: map[*goja.Object]domain.StepID{},
 	}
 	s.vm.SetMaxCallStackSize(10000)
@@ -429,7 +429,7 @@ func (s *executionSession) perform(name string, args helperArguments) goja.Value
 }
 
 func (s *executionSession) accept(outcome domain.Outcome) {
-	s.remote = mergeRemote(s.remote, outcome.Remote)
+	s.request = mergeRequest(s.request, outcome.Request)
 	if outcome.Status == domain.RunCanceled || outcome.Status == domain.RunDeliveryFailed {
 		s.fatal = &outcome
 		s.vm.Interrupt(s.fatal)
@@ -485,7 +485,7 @@ func (s *executionSession) finishStep(
 			}
 		}
 	}
-	s.remote = mergeRemote(s.remote, outcome.Remote)
+	s.request = mergeRequest(s.request, outcome.Request)
 	if err := s.onEvent(finished); err != nil && finished.Status != domain.StepCanceled {
 		outcome = s.emissionFailure(err)
 	}
@@ -506,7 +506,7 @@ func (s *executionSession) finishStep(
 func (s *executionSession) emissionFailure(err error) domain.Outcome {
 	// The runner refuses events after cancellation, which must stay a cancellation.
 	if canceled := s.ctx.Err(); canceled != nil {
-		return domain.Outcome{Status: domain.RunCanceled, Remote: domain.RemoteNotSent, Message: canceled.Error(), Cause: canceled}
+		return domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestNotSent, Message: canceled.Error(), Cause: canceled}
 	}
 	return deliveryFailure(err)
 }
@@ -514,7 +514,7 @@ func (s *executionSession) emissionFailure(err error) domain.Outcome {
 func deliveryFailure(err error) domain.Outcome {
 	return domain.Outcome{
 		Status:  domain.RunDeliveryFailed,
-		Remote:  domain.RemoteNotSent,
+		Request: domain.RequestNotSent,
 		Message: err.Error(),
 		Cause:   err,
 	}
@@ -665,13 +665,13 @@ func (s *executionSession) Execute(
 ) (domain.Outcome, *runner.ExecutionFailure) {
 	if s.closed || s.active || !invocation.Valid() || invocation.Capability().ID().Kind() != domain.RecipeKind {
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  errors.New("recipe execution requires an unused session and prepared recipe invocation"),
-			Remote: s.remote,
+			Cause:   errors.New("recipe execution requires an unused session and prepared recipe invocation"),
+			Request: s.request,
 		}
 	}
 	handler, ok := s.recipes[invocation.Capability().ID().Name()]
 	if !ok {
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: errors.New("prepared recipe is not registered"), Remote: s.remote}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: errors.New("prepared recipe is not registered"), Request: s.request}
 	}
 	s.active = true
 	s.ctx = ctx
@@ -695,14 +695,14 @@ func (s *executionSession) Execute(
 	returned, err := handler.run(goja.Undefined(), args)
 	if s.fatal != nil {
 		outcome := *s.fatal
-		outcome.Remote = s.remote
+		outcome.Request = s.request
 		return outcome, nil
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: s.remote}
+			return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Request: s.request}
 		}
-		outcome := domain.Outcome{Status: domain.RunError, Code: "recipe_failed", Remote: s.remote, Message: "recipe failed", Cause: err}
+		outcome := domain.Outcome{Status: domain.RunError, Code: "recipe_failed", Request: s.request, Message: "recipe failed", Cause: err}
 		inspection := s.vm.Try(func() {
 			outcome.Message = err.Error()
 			var exception *goja.Exception
@@ -741,16 +741,16 @@ func (s *executionSession) Execute(
 	data, err := stringifyJSON(s.vm, returned)
 	if s.fatal != nil {
 		outcome := *s.fatal
-		outcome.Remote = s.remote
+		outcome.Request = s.request
 		return outcome, nil
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: s.remote}
+			return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Request: s.request}
 		}
-		return domain.Outcome{Status: domain.RunError, Remote: s.remote, Code: "recipe_failed", Message: err.Error(), Cause: err}, nil
+		return domain.Outcome{Status: domain.RunError, Request: s.request, Code: "recipe_failed", Message: err.Error(), Cause: err}, nil
 	}
-	return domain.Outcome{Status: domain.RunOK, Remote: s.remote, Data: data}, nil
+	return domain.Outcome{Status: domain.RunOK, Request: s.request, Data: data}, nil
 }
 
 // Close releases the runtime after execution. It does not own external processes.
@@ -798,14 +798,14 @@ func preparedValue(vm *goja.Runtime, value domain.Value) goja.Value {
 	return goja.Undefined()
 }
 
-func mergeRemote(left domain.RemoteState, right domain.RemoteState) domain.RemoteState {
-	if left == domain.RemoteUnknown || right == domain.RemoteUnknown {
-		return domain.RemoteUnknown
+func mergeRequest(left domain.RequestState, right domain.RequestState) domain.RequestState {
+	if left == domain.RequestUnanswered || right == domain.RequestUnanswered {
+		return domain.RequestUnanswered
 	}
-	if left == domain.RemoteReplied || right == domain.RemoteReplied {
-		return domain.RemoteReplied
+	if left == domain.RequestAnswered || right == domain.RequestAnswered {
+		return domain.RequestAnswered
 	}
-	return domain.RemoteNotSent
+	return domain.RequestNotSent
 }
 
 type environment struct {

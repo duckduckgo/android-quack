@@ -30,8 +30,8 @@ func (s *executionSession) helper(
 	onEvent func(event domain.Event) error,
 ) domain.Outcome {
 	result := domain.Outcome{
-		Status: domain.RunOK,
-		Remote: domain.RemoteNotSent,
+		Status:  domain.RunOK,
+		Request: domain.RequestNotSent,
 	}
 	failure := func(code string, err error) domain.Outcome {
 		status := domain.RunError
@@ -42,7 +42,7 @@ func (s *executionSession) helper(
 		}
 		return domain.Outcome{
 			Status:  status,
-			Remote:  domain.RemoteNotSent,
+			Request: domain.RequestNotSent,
 			Code:    code,
 			Message: err.Error(),
 			Cause:   err,

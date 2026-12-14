@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `--output json` no longer writes `shell:` and `host:` log events for recipes.
+- `--output json` renames the outcome's `remote` field to `request`, with values `not_sent`, `unanswered` and `answered`.
 
 ### Fixed
 

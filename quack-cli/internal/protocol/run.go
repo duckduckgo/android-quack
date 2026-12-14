@@ -106,7 +106,7 @@ func ReadReply(ctx context.Context, reader *bufio.Reader, onLog func(log domain.
 			}
 		case "result":
 			reply := domain.Outcome{
-				Remote:  domain.RemoteReplied,
+				Request: domain.RequestAnswered,
 				Message: message,
 				Data:    fields["data"],
 			}

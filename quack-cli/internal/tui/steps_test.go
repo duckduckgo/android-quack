@@ -34,7 +34,7 @@ func (r scriptedRecipe) Execute(
 ) (domain.Outcome, *runner.ExecutionFailure) {
 	for _, event := range r.events {
 		if err := onEvent(event); err != nil {
-			return domain.Outcome{}, &runner.ExecutionFailure{Cause: err, Remote: domain.RemoteNotSent}
+			return domain.Outcome{}, &runner.ExecutionFailure{Cause: err, Request: domain.RequestNotSent}
 		}
 	}
 	return r.outcome, nil
@@ -123,7 +123,7 @@ const (
 var runDuration = regexp.MustCompile(`^(done|failed) · \d+ms$`)
 
 func TestRecipeStepIsOneLineUpdatedInPlace(t *testing.T) {
-	m, step := runRecipe(t, false, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied},
+	m, step := runRecipe(t, false, domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered},
 		domain.Log{Message: "preparing"},
 		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "app.login user=duck"},
 		domain.Log{Message: "signing in\nstill signing in"},
@@ -166,7 +166,7 @@ func TestRecipeStepIsOneLineUpdatedInPlace(t *testing.T) {
 }
 
 func TestSelectionOnTheSpinnerLineSurvivesATick(t *testing.T) {
-	m, step := runRecipe(t, false, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied},
+	m, step := runRecipe(t, false, domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered},
 		domain.Log{Message: "preparing"},
 		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "app.login user=duck"},
 	)
@@ -186,7 +186,7 @@ func TestSelectionOnTheSpinnerLineSurvivesATick(t *testing.T) {
 }
 
 func TestCaughtStepFailureStaysAWarning(t *testing.T) {
-	m := runAll(t, false, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied},
+	m := runAll(t, false, domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered},
 		domain.StepStarted{Step: 1, Kind: domain.StepApp, Label: "open"},
 		domain.StepFinished{Step: 1, Status: domain.StepFailed, Duration: 340 * time.Millisecond, Code: "open_app_failed", Message: "cannot open"},
 	)
@@ -202,7 +202,7 @@ func TestCaughtStepFailureStaysAWarning(t *testing.T) {
 func TestEscapedStepFailureTurnsRedAndNamesNoReasonTwice(t *testing.T) {
 	m := runAll(t, false, domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Code:    "open_app_failed",
 		Message: "cannot open",
 		Step:    2,
@@ -228,7 +228,7 @@ func TestEscapedStepFailureTurnsRedAndNamesNoReasonTwice(t *testing.T) {
 func TestRethrownFailureWithANewMessageShowsTheFullRunLine(t *testing.T) {
 	m := runAll(t, false, domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteNotSent,
+		Request: domain.RequestNotSent,
 		Code:    "command_failed",
 		Message: "config missing: run setup first",
 		Step:    1,
@@ -246,7 +246,7 @@ func TestRethrownFailureWithANewMessageShowsTheFullRunLine(t *testing.T) {
 func TestClearDuringAStepStillShowsItsFinishedLine(t *testing.T) {
 	m, step := runRecipe(t, false, domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Code:    "open_app_failed",
 		Message: "cannot open",
 		Step:    1,
@@ -272,7 +272,7 @@ func TestClearDuringAStepStillShowsItsFinishedLine(t *testing.T) {
 func TestClearAfterTheEscapedStepShowsTheFullRunLine(t *testing.T) {
 	m, step := runRecipe(t, false, domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Code:    "open_app_failed",
 		Message: "cannot open",
 		Step:    1,
@@ -289,20 +289,20 @@ func TestClearAfterTheEscapedStepShowsTheFullRunLine(t *testing.T) {
 	rows := runText(m)
 	require.NotEmpty(t, rows)
 	assert.NotContains(t, rows, "✗ app: open · open_app_failed: cannot open · 340ms")
-	assert.True(t, strings.HasPrefix(rows[len(rows)-1], "error: cannot open · remote=replied · open_app_failed · "), rows[len(rows)-1])
+	assert.True(t, strings.HasPrefix(rows[len(rows)-1], "error: cannot open · remote=answered · open_app_failed · "), rows[len(rows)-1])
 	assert.Contains(t, rowWith(t, m, "error: cannot open"), red)
 }
 
 func TestFailedRunWithoutAStepIsRed(t *testing.T) {
-	m := runAll(t, false, domain.Outcome{Status: domain.RunTransportFailed, Remote: domain.RemoteNotSent, Code: "adb_failed", Message: "no device"})
+	m := runAll(t, false, domain.Outcome{Status: domain.RunTransportFailed, Request: domain.RequestNotSent, Code: "adb_failed", Message: "no device"})
 
 	assert.Contains(t, rowWith(t, m, "transport_failed: no device"), red)
 }
 
-func TestEscapedFailureKeepsUnknownRemoteState(t *testing.T) {
+func TestEscapedFailureKeepsUnansweredRequestState(t *testing.T) {
 	m := runAll(t, false, domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteUnknown,
+		Request: domain.RequestUnanswered,
 		Code:    "recipe_failed",
 		Message: "broken pipe",
 		Step:    1,
@@ -313,11 +313,11 @@ func TestEscapedFailureKeepsUnknownRemoteState(t *testing.T) {
 
 	rows := runText(m)
 	require.Len(t, rows, 2)
-	assert.True(t, strings.HasPrefix(rows[1], "failed · remote=unknown · "), rows[1])
+	assert.True(t, strings.HasPrefix(rows[1], "failed · remote=unanswered · "), rows[1])
 }
 
 func TestFailedCommandShowsItsStandardErrorBeneath(t *testing.T) {
-	m := runAll(t, false, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied},
+	m := runAll(t, false, domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered},
 		domain.StepStarted{Step: 1, Kind: domain.StepShell, Label: "pm clear app"},
 		domain.StepFinished{
 			Step:     1,
@@ -339,7 +339,7 @@ func TestFailedCommandShowsItsStandardErrorBeneath(t *testing.T) {
 }
 
 func TestDataShowsLogAndResultDataUnderTheStep(t *testing.T) {
-	m := runAll(t, true, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied},
+	m := runAll(t, true, domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered},
 		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "app.login"},
 		domain.Log{Message: "signing in", Data: json.RawMessage(`{"attempt":1}`)},
 		domain.StepFinished{Step: 1, Status: domain.StepOK, Duration: time.Second, Message: "signed in", Data: json.RawMessage(`{"user":"duck"}`)},
@@ -354,7 +354,7 @@ func TestDataShowsLogAndResultDataUnderTheStep(t *testing.T) {
 }
 
 func TestCanceledStepShowsCanceled(t *testing.T) {
-	m := runAll(t, false, domain.Outcome{Status: domain.RunCanceled, Remote: domain.RemoteNotSent, Message: "canceled"},
+	m := runAll(t, false, domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestNotSent, Message: "canceled"},
 		domain.StepStarted{Step: 1, Kind: domain.StepWait, Label: "1m00s"},
 		domain.StepFinished{Step: 1, Status: domain.StepCanceled, Duration: 4200 * time.Millisecond},
 	)
@@ -369,7 +369,7 @@ func TestCanceledStepShowsCanceled(t *testing.T) {
 }
 
 func TestStepLeftRunningWhenTheRunEndsShowsCanceled(t *testing.T) {
-	m := runAll(t, false, domain.Outcome{Status: domain.RunCanceled, Remote: domain.RemoteNotSent, Message: "canceled"},
+	m := runAll(t, false, domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestNotSent, Message: "canceled"},
 		domain.StepStarted{Step: 1, Kind: domain.StepWait, Label: "1m00s"},
 	)
 

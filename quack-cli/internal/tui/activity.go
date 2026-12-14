@@ -146,9 +146,9 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		shown := named && m.log.replace(escaped.entry, styledStep(toneStyle(steptext.Error), escaped.line, escaped.details))
 		if shown && escaped.message == event.outcome.Message && escaped.code == event.outcome.Code {
 			text = "failed"
-			if event.outcome.Remote == domain.RemoteUnknown {
+			if event.outcome.Request == domain.RequestUnanswered {
 				// The action may still have run in the app.
-				text += " · remote=unknown"
+				text += " · remote=unanswered"
 			}
 		} else {
 			text = logText(event.outcome.Message)
@@ -156,7 +156,7 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 				text = "done"
 			}
 			if event.outcome.Status != domain.RunOK {
-				text = string(event.outcome.Status) + ": " + text + " · remote=" + string(event.outcome.Remote)
+				text = string(event.outcome.Status) + ": " + text + " · remote=" + string(event.outcome.Request)
 				if event.outcome.Code != "" {
 					text += " · " + event.outcome.Code
 				}

@@ -31,7 +31,7 @@ func (r scriptedRecipe) Execute(
 ) (domain.Outcome, *runner.ExecutionFailure) {
 	for _, event := range r.events {
 		if err := onEvent(event); err != nil {
-			return domain.Outcome{}, &runner.ExecutionFailure{Cause: err, Remote: domain.RemoteNotSent}
+			return domain.Outcome{}, &runner.ExecutionFailure{Cause: err, Request: domain.RequestNotSent}
 		}
 	}
 	return r.outcome, nil
@@ -64,7 +64,7 @@ func failingRecipe() scriptedRecipe {
 		},
 		outcome: domain.Outcome{
 			Status:  domain.RunError,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Code:    "command_failed",
 			Message: "command exited with status 1",
 			Step:    4,
@@ -95,7 +95,7 @@ func TestHumanRunShowsStepsOnStandardError(t *testing.T) {
 	status, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{})
 
 	assert.Equal(t, 1, status)
-	assert.Equal(t, "error [replied]: command exited with status 1\ncode: command_failed\n", stdout)
+	assert.Equal(t, "error [answered]: command exited with status 1\ncode: command_failed\n", stdout)
 	assert.Equal(t, `→ action: app.login user=duck
     signing in
     still signing in
@@ -123,7 +123,7 @@ func TestHumanRunIndentsMultiLineLabels(t *testing.T) {
 			domain.StepStarted{Step: 1, Kind: domain.StepShell, Label: "echo a\necho b"},
 			domain.StepFinished{Step: 1, Status: domain.StepOK, Duration: time.Second},
 		},
-		outcome: domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteNotSent},
+		outcome: domain.Outcome{Status: domain.RunOK, Request: domain.RequestNotSent},
 	}
 
 	_, _, stderr := runScriptedRecipe(t, program, presentation{})
@@ -149,14 +149,14 @@ func TestJSONRunReportsStepEvents(t *testing.T) {
 {"type":"step","state":"finished","id":4,"status":"failed","duration_ms":803,"code":"command_failed","message":"command exited with status 1","command":{"exitCode":1,"stdout":"","stderr":"Error: denied\nhint: root\n"}}
 {"type":"step","state":"started","id":5,"kind":"wait","label":"1m00s"}
 {"type":"step","state":"finished","id":5,"status":"canceled","duration_ms":4200}
-{"type":"outcome","status":"error","remote":"replied","code":"command_failed","message":"command exited with status 1","step":4}
+{"type":"outcome","status":"error","request":"answered","code":"command_failed","message":"command exited with status 1","step":4}
 `, stdout)
 }
 
 func TestHumanRunColorsStepsOnATerminal(t *testing.T) {
 	_, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{colorStderr: true})
 
-	assert.Equal(t, "error [replied]: command exited with status 1\ncode: command_failed\n", stdout)
+	assert.Equal(t, "error [answered]: command exited with status 1\ncode: command_failed\n", stdout)
 	assert.Equal(t, "→ action: app.login user=duck\n"+
 		"    signing in\n"+
 		"    still signing in\n"+
@@ -190,16 +190,16 @@ func TestHumanRunColorsTheOutcomeOnATerminal(t *testing.T) {
 		stdout  string
 	}{
 		{
-			outcome: domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done", Data: json.RawMessage(`{"user":"duck"}`)},
-			stdout:  "\x1b[32mok [replied]: done\x1b[0m\n{\"user\":\"duck\"}\n",
+			outcome: domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "done", Data: json.RawMessage(`{"user":"duck"}`)},
+			stdout:  "\x1b[32mok [answered]: done\x1b[0m\n{\"user\":\"duck\"}\n",
 		},
 		{
-			outcome: domain.Outcome{Status: domain.RunCanceled, Remote: domain.RemoteUnknown, Code: "canceled", Message: "context canceled"},
-			stdout:  "\x1b[33mcanceled [unknown]: context canceled\x1b[0m\ncode: canceled\n",
+			outcome: domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestUnanswered, Code: "canceled", Message: "context canceled"},
+			stdout:  "\x1b[33mcanceled [unanswered]: context canceled\x1b[0m\ncode: canceled\n",
 		},
 		{
-			outcome: domain.Outcome{Status: domain.RunError, Remote: domain.RemoteReplied, Code: "boom", Message: "it broke"},
-			stdout:  "\x1b[31merror [replied]: it broke\x1b[0m\ncode: boom\n",
+			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "boom", Message: "it broke"},
+			stdout:  "\x1b[31merror [answered]: it broke\x1b[0m\ncode: boom\n",
 		},
 	}
 	for _, test := range tests {

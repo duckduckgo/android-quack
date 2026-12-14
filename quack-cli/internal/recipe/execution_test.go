@@ -179,7 +179,7 @@ func TestRecipeActionValuesAndLogsPreserveExactIntegers(t *testing.T) {
 		}
 		return domain.Outcome{
 			Status:  domain.RunOK,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Message: "done",
 			Data:    json.RawMessage(`{"integer":9007199254740993}`),
 		}, nil
@@ -236,7 +236,7 @@ func TestActionFailureAndPreparationFailureAreRecoverable(t *testing.T) {
 		assert.Equal(t, "reject", invocation.Capability().ID().Name())
 		return domain.Outcome{
 			Status:  domain.RunError,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Code:    "rejected",
 			Message: "No",
 			Data:    json.RawMessage(`{"id":9223372036854775807}`),
@@ -353,7 +353,7 @@ func TestCancellationJoinsActiveActionAndPreventsRecovery(t *testing.T) {
 		cancel()
 		<-ctx.Done()
 		joined = true
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: domain.RemoteUnknown}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Request: domain.RequestUnanswered}
 	})
 
 	outcome, err := app.Run(ctx, prepared, nil)
@@ -361,7 +361,7 @@ func TestCancellationJoinsActiveActionAndPreventsRecovery(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, joined)
 	assert.Equal(t, domain.RunCanceled, outcome.Status)
-	assert.Equal(t, domain.RemoteUnknown, outcome.Remote)
+	assert.Equal(t, domain.RequestUnanswered, outcome.Request)
 	_, err = os.Stat(filepath.Join(filepath.Dir(prepared.Invocation().Capability().Source()), "forbidden"))
 	assert.True(t, os.IsNotExist(err))
 }
@@ -389,7 +389,7 @@ func TestLogDeliveryFailureCannotBeCaughtToContinue(t *testing.T) {
 	assert.ErrorIs(t, outcome.Cause, sink)
 }
 
-func TestCaughtUncertainActionFailureRetainsRemoteState(t *testing.T) {
+func TestCaughtUncertainActionFailureRetainsRequestState(t *testing.T) {
 	app, prepared := preparedRecipe(
 		t,
 		`import q from 'quack';q.recipe({id:'entry',run(){try{q.runAction('reject')}catch{}return 'recovered'}})`,
@@ -400,14 +400,14 @@ func TestCaughtUncertainActionFailureRetainsRemoteState(t *testing.T) {
 		invocation domain.PreparedInvocation,
 		onLog func(log domain.Log) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: errors.New("connection lost"), Remote: domain.RemoteUnknown}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: errors.New("connection lost"), Request: domain.RequestUnanswered}
 	})
 
 	outcome, err := app.Run(context.Background(), prepared, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
-	assert.Equal(t, domain.RemoteUnknown, outcome.Remote)
+	assert.Equal(t, domain.RequestUnanswered, outcome.Request)
 	assertRecipeData(t, `"recovered"`, outcome.Data)
 }
 
@@ -467,14 +467,14 @@ func TestActionDataRejectsFloatingPointOverflowBeforeConsumption(t *testing.T) {
 		invocation domain.PreparedInvocation,
 		onLog func(log domain.Log) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
-		return domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Data: json.RawMessage(`{"value":1e400}`)}, nil
+		return domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Data: json.RawMessage(`{"value":1e400}`)}, nil
 	})
 
 	outcome, err := app.Run(context.Background(), prepared, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.RunError, outcome.Status)
-	assert.Equal(t, domain.RemoteReplied, outcome.Remote)
+	assert.Equal(t, domain.RequestAnswered, outcome.Request)
 	assert.Contains(t, outcome.Message, "finite")
 }
 

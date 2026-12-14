@@ -42,25 +42,26 @@ const (
 	RunDeliveryFailed RunStatus = "delivery_failed"
 )
 
-// RemoteState describes what the host knows about remote execution.
-type RemoteState string
+// RequestState is the state of the CLI's request to the app's Quack server.
+type RequestState string
 
 const (
-	// RemoteNotSent means no action request write was attempted.
-	RemoteNotSent RemoteState = "not_sent"
-	// RemoteUnknown means an attempted request has no accepted terminal reply.
-	RemoteUnknown RemoteState = "unknown"
-	// RemoteReplied means the app supplied a valid terminal reply.
-	RemoteReplied RemoteState = "replied"
+	// RequestNotSent means the CLI did not attempt to write a request.
+	RequestNotSent RequestState = "not_sent"
+	// RequestUnanswered means the CLI attempted a request and accepted no terminal
+	// reply, so the app may have run the action.
+	RequestUnanswered RequestState = "unanswered"
+	// RequestAnswered means the app's Quack server sent a valid terminal reply.
+	RequestAnswered RequestState = "answered"
 )
 
-// Outcome is the terminal state of a run. Remote records certainty independently
-// of Status. Code retains the capability or runtime error code. Cause retains a local failure
-// without encoding it in JSON. Data follows Log's presence, number, and ownership
-// rules. Copying an Outcome shares its data bytes.
+// Outcome is the terminal state of a run. Request records the request state
+// independently of Status. Code retains the capability or runtime error code.
+// Cause retains a local failure without encoding it in JSON. Data follows Log's
+// presence, number, and ownership rules. Copying an Outcome shares its data bytes.
 type Outcome struct {
 	Status  RunStatus       `json:"status"`
-	Remote  RemoteState     `json:"remote"`
+	Request RequestState    `json:"request"`
 	Code    string          `json:"code,omitempty"`
 	Message string          `json:"message"`
 	Data    json.RawMessage `json:"data,omitempty"`

@@ -42,7 +42,7 @@ func stepRecipe(t *testing.T, body string, environment map[string]string) (runne
 		number, _ := invocation.Arguments()["number"].Value.AsLong()
 		return domain.Outcome{
 			Status:  domain.RunOK,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Message: "echoed",
 			Data:    json.RawMessage(`{"number":` + strconv.FormatInt(number, 10) + `}`),
 		}, nil
@@ -138,7 +138,7 @@ func TestEscapedTransportFailureNamesTheStep(t *testing.T) {
 		invocation domain.PreparedInvocation,
 		onLog func(log domain.Log) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
-		return domain.Outcome{}, &runner.ExecutionFailure{Cause: errors.New("broken pipe"), Remote: domain.RemoteUnknown}
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: errors.New("broken pipe"), Request: domain.RequestUnanswered}
 	})
 	var events []domain.Event
 
@@ -223,11 +223,11 @@ func TestStepResultsMaskEnvironmentValues(t *testing.T) {
 		number, _ := invocation.Arguments()["number"].Value.AsLong()
 		title, _ := invocation.Arguments()["title"].Value.AsString()
 		if number == 2 {
-			return domain.Outcome{Status: domain.RunError, Remote: domain.RemoteReplied, Code: "denied", Message: "denied " + title}, nil
+			return domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "denied", Message: "denied " + title}, nil
 		}
 		return domain.Outcome{
 			Status:  domain.RunOK,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Message: "Hello, " + title,
 			Data:    json.RawMessage(`{"title":"` + title + `","amount":1.50}`),
 		}, nil
@@ -259,7 +259,7 @@ func TestEscapedFailureOutcomeMasksEnvironmentValues(t *testing.T) {
 		title, _ := invocation.Arguments()["title"].Value.AsString()
 		return domain.Outcome{
 			Status:  domain.RunError,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Code:    "denied",
 			Message: "denied " + title,
 			Data:    json.RawMessage(`{"title":"` + title + `"}`),
@@ -303,7 +303,7 @@ func TestOnlySecretLengthEnvironmentValuesAreMasked(t *testing.T) {
 				title, _ := invocation.Arguments()["title"].Value.AsString()
 				return domain.Outcome{
 					Status:  domain.RunError,
-					Remote:  domain.RemoteReplied,
+					Request: domain.RequestAnswered,
 					Code:    "denied",
 					Message: "denied " + title,
 					Data:    json.RawMessage(`{"title":"` + title + `"}`),
@@ -337,7 +337,7 @@ func TestStepResultsMaskActionEnvironmentFallbacks(t *testing.T) {
 		token, _ := invocation.Arguments()["token"].Value.AsString()
 		return domain.Outcome{
 			Status:  domain.RunOK,
-			Remote:  domain.RemoteReplied,
+			Request: domain.RequestAnswered,
 			Message: "signed in with " + token,
 			Data:    json.RawMessage(`{"token":"` + token + `"}`),
 		}, nil
@@ -401,7 +401,7 @@ func TestCancellationAfterActionReplyStaysCanceled(t *testing.T) {
 		onLog func(log domain.Log) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
 		cancel()
-		return domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "accepted"}, nil
+		return domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "accepted"}, nil
 	})
 	var events []domain.Event
 
@@ -409,7 +409,7 @@ func TestCancellationAfterActionReplyStaysCanceled(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.RunCanceled, outcome.Status)
-	assert.Equal(t, domain.RemoteReplied, outcome.Remote)
+	assert.Equal(t, domain.RequestAnswered, outcome.Request)
 	assert.Equal(t, []domain.Event{
 		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "reject"},
 		domain.StepFinished{Step: 1, Status: domain.StepOK, Message: "accepted"},

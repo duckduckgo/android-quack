@@ -265,7 +265,7 @@ func TestRunCanceledBeforeExecutionDoesNotDispatch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunCanceled,
-		Remote:  domain.RemoteNotSent,
+		Request: domain.RequestNotSent,
 		Message: "context canceled",
 		Cause:   context.Canceled,
 	}, outcome)
@@ -288,7 +288,7 @@ func TestRunDeliversOrderedLogsBeforeAppReply(t *testing.T) {
 	}
 	reply := domain.Outcome{
 		Status:  domain.RunOK,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Message: "done",
 		Data:    json.RawMessage("18446744073709551617"),
 	}
@@ -323,7 +323,7 @@ func TestRunDiscardsLogsWithoutCallback(t *testing.T) {
 	prepared := preparedInvocation(t)
 	reply := domain.Outcome{
 		Status:  domain.RunError,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Code:    "rejected",
 		Message: "no",
 		Data:    json.RawMessage("null"),
@@ -354,7 +354,7 @@ func TestRunKeepsAppReplyWhenCleanupCancelsContext(t *testing.T) {
 	defer cancel()
 	reply := domain.Outcome{
 		Status:  domain.RunOK,
-		Remote:  domain.RemoteReplied,
+		Request: domain.RequestAnswered,
 		Message: "done",
 	}
 	executor := executorFunc(func(
@@ -376,36 +376,36 @@ func TestRunKeepsAppReplyWhenCleanupCancelsContext(t *testing.T) {
 	assert.ErrorIs(t, ctx.Err(), context.Canceled)
 }
 
-func TestRunClassifiesLocalFailuresAndRetainsRemoteCertainty(t *testing.T) {
+func TestRunClassifiesLocalFailuresAndRetainsRequestState(t *testing.T) {
 	prepared := preparedInvocation(t)
 	cause := errors.New("exchange failed")
 	cases := []struct {
 		name         string
-		remote       domain.RemoteState
+		request      domain.RequestState
 		disconnected bool
 		status       domain.RunStatus
 	}{
 		{
 			"setup failure",
-			domain.RemoteNotSent,
+			domain.RequestNotSent,
 			false,
 			domain.RunTransportFailed,
 		},
 		{
 			"protocol failure",
-			domain.RemoteUnknown,
+			domain.RequestUnanswered,
 			false,
 			domain.RunTransportFailed,
 		},
 		{
 			"disconnect before dispatch",
-			domain.RemoteNotSent,
+			domain.RequestNotSent,
 			true,
 			domain.RunDisconnected,
 		},
 		{
 			"disconnect after dispatch",
-			domain.RemoteUnknown,
+			domain.RequestUnanswered,
 			true,
 			domain.RunDisconnected,
 		},
@@ -419,7 +419,7 @@ func TestRunClassifiesLocalFailuresAndRetainsRemoteCertainty(t *testing.T) {
 			) (domain.Outcome, *runner.ExecutionFailure) {
 				return domain.Outcome{}, &runner.ExecutionFailure{
 					Cause:        cause,
-					Remote:       tc.remote,
+					Request:      tc.request,
 					Disconnected: tc.disconnected,
 				}
 			})
@@ -432,7 +432,7 @@ func TestRunClassifiesLocalFailuresAndRetainsRemoteCertainty(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, domain.Outcome{
 				Status:  tc.status,
-				Remote:  tc.remote,
+				Request: tc.request,
 				Message: "exchange failed",
 				Cause:   cause,
 			}, outcome)
@@ -452,7 +452,7 @@ func TestRunCancellationWinsDisconnectAfterDispatch(t *testing.T) {
 		cancel()
 		return domain.Outcome{}, &runner.ExecutionFailure{
 			Cause:        errors.New("peer closed"),
-			Remote:       domain.RemoteUnknown,
+			Request:      domain.RequestUnanswered,
 			Disconnected: true,
 		}
 	})
@@ -465,7 +465,7 @@ func TestRunCancellationWinsDisconnectAfterDispatch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunCanceled,
-		Remote:  domain.RemoteUnknown,
+		Request: domain.RequestUnanswered,
 		Message: "context canceled",
 		Cause:   context.Canceled,
 	}, outcome)
@@ -483,8 +483,8 @@ func TestRunRetainsContextualCancellationCause(t *testing.T) {
 	) (domain.Outcome, *runner.ExecutionFailure) {
 		cancel()
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  cause,
-			Remote: domain.RemoteNotSent,
+			Cause:   cause,
+			Request: domain.RequestNotSent,
 		}
 	})
 	app := runner.Runner{
@@ -496,7 +496,7 @@ func TestRunRetainsContextualCancellationCause(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunCanceled,
-		Remote:  domain.RemoteNotSent,
+		Request: domain.RequestNotSent,
 		Message: "read reply: context canceled",
 		Cause:   cause,
 	}, outcome)
@@ -519,8 +519,8 @@ func TestRunCancellationInCallbackStopsFurtherDelivery(t *testing.T) {
 		})
 		require.ErrorIs(t, err, context.Canceled)
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  err,
-			Remote: domain.RemoteUnknown,
+			Cause:   err,
+			Request: domain.RequestUnanswered,
 		}
 	})
 	var logs []domain.Log
@@ -542,7 +542,7 @@ func TestRunCancellationInCallbackStopsFurtherDelivery(t *testing.T) {
 		},
 	}, logs)
 	assert.Equal(t, domain.RunCanceled, outcome.Status)
-	assert.Equal(t, domain.RemoteUnknown, outcome.Remote)
+	assert.Equal(t, domain.RequestUnanswered, outcome.Request)
 	assert.ErrorIs(t, outcome.Cause, context.Canceled)
 }
 
@@ -563,8 +563,8 @@ func TestRunCallbackFailureWinsCleanupCancellation(t *testing.T) {
 		require.ErrorIs(t, err, sinkError)
 		cancel()
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  cause,
-			Remote: domain.RemoteUnknown,
+			Cause:   cause,
+			Request: domain.RequestUnanswered,
 		}
 	})
 	var logs []domain.Log
@@ -586,7 +586,7 @@ func TestRunCallbackFailureWinsCleanupCancellation(t *testing.T) {
 	}, logs)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunDeliveryFailed,
-		Remote:  domain.RemoteUnknown,
+		Request: domain.RequestUnanswered,
 		Message: "log sink closed",
 		Cause:   sinkError,
 	}, outcome)
@@ -614,7 +614,7 @@ func TestRunExpiredDeadlineDoesNotDispatch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunCanceled,
-		Remote:  domain.RemoteNotSent,
+		Request: domain.RequestNotSent,
 		Message: "context deadline exceeded",
 		Cause:   context.DeadlineExceeded,
 	}, outcome)
@@ -633,8 +633,8 @@ func TestRunCallbackFailureStopsDelivery(t *testing.T) {
 		})
 		require.ErrorIs(t, err, sinkError)
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  fmt.Errorf("read reply: %w", err),
-			Remote: domain.RemoteUnknown,
+			Cause:   fmt.Errorf("read reply: %w", err),
+			Request: domain.RequestUnanswered,
 		}
 	})
 	var logs []domain.Log
@@ -656,7 +656,7 @@ func TestRunCallbackFailureStopsDelivery(t *testing.T) {
 	}, logs)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunDeliveryFailed,
-		Remote:  domain.RemoteUnknown,
+		Request: domain.RequestUnanswered,
 		Message: "log sink closed",
 		Cause:   sinkError,
 	}, outcome)
@@ -677,8 +677,8 @@ func TestRunCancellationStopsDiscardedLogs(t *testing.T) {
 		})
 		require.ErrorIs(t, err, context.Canceled)
 		return domain.Outcome{}, &runner.ExecutionFailure{
-			Cause:  err,
-			Remote: domain.RemoteUnknown,
+			Cause:   err,
+			Request: domain.RequestUnanswered,
 		}
 	})
 	app := runner.Runner{
@@ -690,7 +690,7 @@ func TestRunCancellationStopsDiscardedLogs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Outcome{
 		Status:  domain.RunCanceled,
-		Remote:  domain.RemoteUnknown,
+		Request: domain.RequestUnanswered,
 		Message: "context canceled",
 		Cause:   context.Canceled,
 	}, outcome)
