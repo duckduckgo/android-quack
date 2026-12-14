@@ -349,7 +349,7 @@ Options:
   --project ROOT           Select a project root containing .quack/config.toml
   --kind action|recipe     Select a capability kind for list or run
   --timeout DURATION       Bound discovery and preparation; default 10s, 0 for no limit
-  --run-timeout DURATION   Bound how long run lasts; default 5m, 0 for no limit
+  --run-timeout DURATION   Bound how long a run lasts; default 5m, 0 for no limit
   --output human|json      Human output by default; one JSON record per stdout line
   --help, -h               Show help for this command
 
