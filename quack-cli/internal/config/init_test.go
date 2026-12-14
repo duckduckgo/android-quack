@@ -492,38 +492,24 @@ func TestInitializeReplacesEditorTypesThroughSymlink(t *testing.T) {
 	assert.Equal(t, os.FileMode(0644), info.Mode().Perm())
 }
 
-func TestInitializeAppendsUniversalReferenceOnceAfterScopedReference(t *testing.T) {
+func TestInitializePreservesScopedReference(t *testing.T) {
 	where := location(t)
 	path := filepath.Join(where.Dir, ".quack", "config.toml")
 	text := "# Keep comment without final newline\n[[recipes]]\napp='com.example'\nfiles=['recipes.ts'] # scoped"
 	writeConfig(t, path, text)
 
-	first, err := config.Initialize(where, false, starter, editorTypes)
-	require.NoError(t, err)
-	second, err := config.Initialize(where, false, starter, editorTypes)
+	result, err := config.Initialize(where, false, starter, editorTypes)
 
 	require.NoError(t, err)
 	assert.Equal(t, config.InitializationFile{
-		Path:    path,
-		Updated: true,
-	}, first.Files[0])
-	assert.Equal(t, config.InitializationFile{
 		Path: path,
-	}, second.Files[0])
+	}, result.Files[0])
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Equal(t, text+reference, string(data))
+	assert.Equal(t, text, string(data))
 	selected, err := settings(t, where).Resolve("another.app")
 	require.NoError(t, err)
-	assert.Equal(t, []config.RecipeFiles{
-		{
-			Source: path + ": recipes[1]",
-			Root:   filepath.Dir(path),
-			Patterns: []string{
-				filepath.Join(filepath.Dir(path), "recipes.ts"),
-			},
-		},
-	}, selected.Recipes)
+	assert.Empty(t, selected.Recipes)
 }
 
 func TestConcurrentInitializationAppendsOnlyOneReference(t *testing.T) {

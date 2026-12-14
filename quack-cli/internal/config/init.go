@@ -30,10 +30,11 @@ type InitializationFile struct {
 // Location.Dir without ancestor lookup. Personal initialization uses Load's
 // XDG/home path and requires Location.Project to be nil.
 //
-// Existing config.toml is validated before any files change. A missing universal
-// recipes.ts reference is appended without rewriting existing bytes. Existing
-// recipe files are preserved. Existing editor declarations are replaced when their
-// bytes differ from editorTypes, through a symlink's target when quack.d.ts is one.
+// Existing config.toml is validated before any files change. When no recipe entry
+// references recipes.ts, a universal reference is appended without rewriting
+// existing bytes. Existing recipe files are preserved. Existing editor
+// declarations are replaced when their bytes differ from editorTypes, through a
+// symlink's target when quack.d.ts is one.
 // Symlinks to regular files are accepted; other existing file kinds fail. New files
 // are published complete and exclusively.
 // Concurrent calls coordinate through the configuration directory. Errors can
@@ -136,7 +137,7 @@ func Initialize(location Location, personal bool, starter string, editorTypes st
 		}
 		referenced := false
 		for _, entry := range current.doc.Recipes {
-			if entry.App == ".*" && slices.Contains(entry.Files, "recipes.ts") {
+			if slices.Contains(entry.Files, "recipes.ts") {
 				referenced = true
 				break
 			}
