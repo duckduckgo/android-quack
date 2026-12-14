@@ -27,23 +27,32 @@ type mouse struct {
 	pressedAt time.Time
 }
 
-func (l *sessionLog) discardSelectionRows(n int) {
-	if l.marked != nil {
-		l.marked.from.row -= n
-		l.marked.to.row -= n
-		if l.marked.from.row < 0 {
+// moveSelectionRows forgets selection and mouse state on rows from start up to end, which changed,
+// and moves state on later rows by delta.
+func (l *sessionLog) moveSelectionRows(start int, end int, delta int) {
+	move := func(row *int) bool {
+		switch {
+		case *row < start:
+			return true
+		case *row < end:
+			return false
+		}
+		*row += delta
+		return true
+	}
+	if l.marked != nil && l.marked.to.row >= start {
+		if l.marked.from.row < end {
 			l.marked = nil
+		} else {
+			move(&l.marked.from.row)
+			move(&l.marked.to.row)
 		}
 	}
 	if l.mouse.dragging {
-		l.mouse.anchor.row -= n
-		l.mouse.dragging = l.mouse.anchor.row >= 0
+		l.mouse.dragging = move(&l.mouse.anchor.row)
 	}
-	if !l.mouse.pressedAt.IsZero() {
-		l.mouse.pressed.row -= n
-		if l.mouse.pressed.row < 0 {
-			l.mouse.pressedAt = time.Time{}
-		}
+	if !l.mouse.pressedAt.IsZero() && !move(&l.mouse.pressed.row) {
+		l.mouse.pressedAt = time.Time{}
 	}
 }
 
