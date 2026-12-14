@@ -206,11 +206,11 @@ func TestHumanRunPrintsTheOutcomeLineFirst(t *testing.T) {
 			stdout:  "error: no account · denied\n{\"user\":\"duck\"}\n",
 		},
 		{
-			name: "escaped step failure drops data",
+			name: "escaped step failure keeps data",
 			program: scriptedRecipe{events: failedStep, outcome: domain.Outcome{
 				Status: domain.RunError, Request: domain.RequestAnswered, Code: "open_app_failed", Message: "cannot open", Data: data, Step: 1,
 			}},
-			stdout: "failed\n",
+			stdout: "failed\n{\"user\":\"duck\"}\n",
 		},
 		{
 			name: "rethrown failure keeps data",

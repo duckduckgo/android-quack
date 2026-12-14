@@ -384,7 +384,7 @@ func (p presentation) runAction(
 			line = paint(steptext.OutcomeTone(outcome.Status), line)
 		}
 		_, err = fmt.Fprintln(p.stdout, line)
-		if err == nil && !explained && outcome.Data != nil {
+		if err == nil && outcome.Data != nil {
 			_, err = fmt.Fprintln(p.stdout, string(outcome.Data))
 		}
 	}
