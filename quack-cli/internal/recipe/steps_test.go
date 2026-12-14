@@ -276,24 +276,25 @@ func TestEscapedFailureOutcomeMasksEnvironmentValues(t *testing.T) {
 	assert.Equal(t, events[1].(domain.StepFinished).Message, outcome.Message)
 }
 
-func TestOnlySecretLengthEnvironmentStringsAreMasked(t *testing.T) {
-	const text = "status 1 true en abcde abcdef 1234567"
+func TestOnlySecretLengthEnvironmentValuesAreMasked(t *testing.T) {
+	const text = "status 1 true en abcde abcdef *** 1234"
 	for value, shown := range map[string]string{
 		"1":      text,
 		"true":   text,
 		"en":     text,
 		"abcde":  text,
-		"abcdef": "status 1 true en abcde *** 1234567",
+		"abcdef": "status 1 true en abcde *** *** 1234",
 	} {
 		t.Run(value, func(t *testing.T) {
 			app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',params:{
   short:{type:'string',env:'SHORT'},
-  count:{type:'number',env:'COUNT'}
+  count:{type:'number',env:'COUNT'},
+  pin:{type:'number',env:'PIN'}
  },run(args){
   q.env.SHORT
   q.wait(1)
-  q.runAction('echo',{number:1,title:'status 1 true en abcde abcdef '+args.count})
- }})`, map[string]string{"SHORT": value, "COUNT": "1234567"})
+  q.runAction('echo',{number:1,title:'status 1 true en abcde abcdef '+args.count+' '+args.pin})
+ }})`, map[string]string{"SHORT": value, "COUNT": "1234567", "PIN": "1234"})
 			app.Executor = recipeAction(func(
 				ctx context.Context,
 				invocation domain.PreparedInvocation,

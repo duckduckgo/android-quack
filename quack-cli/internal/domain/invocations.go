@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -42,8 +43,9 @@ func (p PreparedInvocation) Arguments() map[string]ResolvedArgument {
 	return maps.Clone(p.arguments)
 }
 
-// EnvironmentStrings returns the string and string list contents of environment-derived
-// arguments, ordered by parameter name.
+// EnvironmentStrings returns the text of environment-derived arguments, ordered by
+// parameter name: strings, string list items, and numbers as recipes print them.
+// Booleans and enum choices are omitted.
 func (p PreparedInvocation) EnvironmentStrings() []string {
 	var values []string
 	for _, name := range slices.Sorted(maps.Keys(p.arguments)) {
@@ -51,11 +53,27 @@ func (p PreparedInvocation) EnvironmentStrings() []string {
 		if !argument.EnvironmentDerived {
 			continue
 		}
-		if value, ok := argument.Value.AsString(); ok {
-			values = append(values, value)
+		value := argument.Value
+		if text, ok := value.AsString(); ok {
+			values = append(values, text)
 		}
-		if list, ok := argument.Value.AsStringList(); ok {
+		if list, ok := value.AsStringList(); ok {
 			values = append(values, list...)
+		}
+		if number, ok := value.AsInt(); ok {
+			values = append(values, strconv.FormatInt(int64(number), 10))
+		}
+		if number, ok := value.AsLong(); ok {
+			values = append(values, strconv.FormatInt(number, 10))
+		}
+		if number, ok := value.AsBigInt(); ok {
+			values = append(values, number.String())
+		}
+		if number, ok := value.AsDouble(); ok {
+			values = append(values, strconv.FormatFloat(number, 'f', -1, 64))
+		}
+		if number, ok := value.AsNumber(); ok {
+			values = append(values, strconv.FormatFloat(number, 'f', -1, 64))
 		}
 	}
 	return values
