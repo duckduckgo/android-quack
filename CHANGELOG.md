@@ -9,17 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `quack run` and the terminal UI show each recipe step as it starts and finishes, including failures the recipe catches.
-- Run output is colored: green for success, yellow for warnings, red for errors. `NO_COLOR` turns it off.
-- `--output json` writes `step` events, and the `outcome` names the step whose failure ended the recipe.
-- `quack run --run-timeout` limits how long a run lasts, 5m by default.
-- `--timeout 0` and `--run-timeout 0` remove the limit.
+- `quack run` and the terminal UI show each recipe step as it runs, in color.
+- `--output json` writes `step` events.
+- `--run-timeout` limits how long `quack run` lasts. `0` turns off either timeout.
 
 ### Changed
 
-- `--output json` no longer writes `shell:` and `host:` log events for recipes.
-- `--output json` renames the outcome's `remote` field to `request`, with values `not_sent`, `unanswered` and `answered`.
-- `quack run` and the terminal UI end with the same outcome line, which says `done` when there is no message and notes when the app may have run the action.
+- `--output json` renames the outcome's `remote` field to `request` and no longer writes `shell:` and `host:` logs.
+- The outcome line is shorter and the same in `quack run` and the terminal UI.
 
 ### Fixed
 
