@@ -186,7 +186,7 @@ func TestRecipeActionValuesAndLogsPreserveExactIntegers(t *testing.T) {
 	})
 	var logs []domain.Log
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error { logs = append(logs, log); return nil })
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error { logs = append(logs, event.(domain.Log)); return nil })
 
 	require.NoError(t, err)
 	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
@@ -319,7 +319,7 @@ func TestCancellationInterruptsInfiniteJavaScript(t *testing.T) {
 	defer cancel()
 	done := make(chan domain.Outcome, 1)
 	go func() {
-		outcome, _ := app.Run(ctx, prepared, func(log domain.Log) error { cancel(); return nil })
+		outcome, _ := app.Run(ctx, prepared, func(domain.Event) error { cancel(); return nil })
 		done <- outcome
 	}()
 
@@ -377,7 +377,7 @@ func TestLogDeliveryFailureCannotBeCaughtToContinue(t *testing.T) {
 		return domain.Outcome{}, nil
 	})
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error { return sink })
+	outcome, err := app.Run(context.Background(), prepared, func(domain.Event) error { return sink })
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.RunDeliveryFailed, outcome.Status)
@@ -482,7 +482,7 @@ func TestCancellationInterruptsResultGetterDuringSerialization(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	outcome, err := app.Run(ctx, prepared, func(log domain.Log) error { cancel(); return nil })
+	outcome, err := app.Run(ctx, prepared, func(domain.Event) error { cancel(); return nil })
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.RunCanceled, outcome.Status)

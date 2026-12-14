@@ -339,7 +339,11 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	if err := p.invocation(prepared.Invocation()); err != nil {
 		return p.fail("presentation", err, 1)
 	}
-	outcome, err := app.Run(ctx, prepared, func(log domain.Log) error {
+	outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
+		log, ok := event.(domain.Log)
+		if !ok {
+			return nil
+		}
 		if p.jsonl {
 			return writeJSON(p.stdout, struct {
 				Type string `json:"type"`

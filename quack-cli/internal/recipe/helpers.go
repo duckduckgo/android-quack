@@ -29,7 +29,7 @@ func (s *executionSession) helper(
 	invocation domain.PreparedInvocation,
 	name string,
 	args helperArguments,
-	onLog func(log domain.Log) error,
+	onEvent func(event domain.Event) error,
 ) domain.Outcome {
 	result := domain.Outcome{
 		Status: domain.RunOK,
@@ -58,8 +58,8 @@ func (s *executionSession) helper(
 	}
 
 	emit := func(log domain.Log) error {
-		if onLog != nil {
-			return onLog(log)
+		if onEvent != nil {
+			return onEvent(log)
 		}
 		return nil
 	}

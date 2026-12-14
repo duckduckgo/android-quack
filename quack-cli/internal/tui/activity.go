@@ -51,7 +51,11 @@ func (m *model) startActivity() tea.Cmd {
 			return nil
 		}
 		defer func() { <-gate }()
-		outcome, err := app.Run(ctx, prepared, func(log domain.Log) error {
+		outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
+			log, ok := event.(domain.Log)
+			if !ok {
+				return nil
+			}
 			log.Data = append([]byte(nil), log.Data...)
 			select {
 			case a.events <- activityEvent{generation: generation, log: &log}:

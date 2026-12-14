@@ -29,7 +29,7 @@ func TestHelpersUsePreparedFactsAndMaskOnlyCommandPresentation(t *testing.T) {
 	environment["TOKEN"] = "changed-after-preparation"
 	var logs []domain.Log
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error { logs = append(logs, log); return nil })
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error { logs = append(logs, event.(domain.Log)); return nil })
 
 	require.NoError(t, err)
 	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
@@ -82,7 +82,7 @@ func TestStructuredLogsPreserveAbsentAndNullAndConsole(t *testing.T) {
 	)
 	var logs []domain.Log
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error { logs = append(logs, log); return nil })
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error { logs = append(logs, event.(domain.Log)); return nil })
 
 	require.NoError(t, err)
 	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
@@ -116,8 +116,8 @@ func TestWaitCancellationCannotBeCaughtToStartCommand(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	outcome, err := app.Run(ctx, prepared, func(log domain.Log) error {
-		if log.Message == "waiting" {
+	outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
+		if log, ok := event.(domain.Log); ok && log.Message == "waiting" {
 			cancel()
 		}
 		return nil

@@ -118,7 +118,7 @@ type recipeProgram struct {
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call runner.ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *runner.ExecutionFailure)
 }
 
@@ -135,7 +135,7 @@ func (p *recipeProgram) Execute(
 	ctx context.Context,
 	invocation domain.PreparedInvocation,
 	call runner.ActionCall,
-	onLog func(log domain.Log) error,
+	onEvent func(event domain.Event) error,
 ) (domain.Outcome, *runner.ExecutionFailure) {
-	return p.execute(ctx, invocation, call, onLog)
+	return p.execute(ctx, invocation, call, onEvent)
 }

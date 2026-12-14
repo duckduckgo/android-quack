@@ -29,7 +29,7 @@ func TestNestedCallsUsePreparedCatalogEnvironmentAndTarget(t *testing.T) {
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call runner.ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
 		result, err := call(ctx, action.ID(), nil)
 		require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestRecipeCallRejectsAnotherRecipe(t *testing.T) {
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call runner.ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
 		calls++
 		result, err := call(ctx, recipe.ID(), nil)
@@ -148,7 +148,7 @@ func TestRecipeCannotCatchDeliveryFailureAndRunAnotherChild(t *testing.T) {
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call runner.ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
 		child, err := call(ctx, action.ID(), nil)
 		require.NoError(t, err)
@@ -188,7 +188,7 @@ func TestRecipeCannotCatchDeliveryFailureAndRunAnotherChild(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error {
+	outcome, err := app.Run(context.Background(), prepared, func(domain.Event) error {
 		return sinkError
 	})
 
@@ -214,9 +214,9 @@ func TestRecipeLogDeliveryFailureRetainsCauseAndBlocksChildren(t *testing.T) {
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call runner.ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
-		require.ErrorIs(t, onLog(domain.Log{
+		require.ErrorIs(t, onEvent(domain.Log{
 			Message: "starting",
 		}), sinkError)
 		child, err := call(ctx, action.ID(), nil)
@@ -250,7 +250,7 @@ func TestRecipeLogDeliveryFailureRetainsCauseAndBlocksChildren(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error {
+	outcome, err := app.Run(context.Background(), prepared, func(domain.Event) error {
 		return sinkError
 	})
 
@@ -302,7 +302,7 @@ func TestRecipeCannotCatchCanceledActionAndRunAnother(t *testing.T) {
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call runner.ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
 		childContext, cancel := context.WithCancel(ctx)
 		cancel()
@@ -359,7 +359,7 @@ func TestActionCallReturnsOrderedLogsWithIndependentExactData(t *testing.T) {
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call runner.ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *runner.ExecutionFailure) {
 		var err error
 		result, err = call(ctx, action.ID(), nil)
@@ -392,7 +392,8 @@ func TestActionCallReturnsOrderedLogsWithIndependentExactData(t *testing.T) {
 	prepared, err := app.Prepare(context.Background(), domain.Invocation{Name: "setup"}, nil)
 	require.NoError(t, err)
 
-	outcome, err := app.Run(context.Background(), prepared, func(entry domain.Log) error {
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error {
+		entry := event.(domain.Log)
 		delivered = append(delivered, entry)
 		if entry.Message == "number" {
 			entry.Data[0] = '8'

@@ -38,7 +38,7 @@ const (
 	RunDisconnected RunStatus = "disconnected"
 	// RunCanceled means the caller canceled the run or its deadline expired.
 	RunCanceled RunStatus = "canceled"
-	// RunDeliveryFailed means a log or outcome could not be delivered.
+	// RunDeliveryFailed means an event or outcome could not be delivered.
 	RunDeliveryFailed RunStatus = "delivery_failed"
 )
 

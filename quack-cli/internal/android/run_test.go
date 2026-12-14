@@ -63,7 +63,8 @@ func TestRunDeliversRequestLogsAndOutcomeAndClosesConnection(t *testing.T) {
 		Executor: client,
 	}
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error {
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error {
+		log := event.(domain.Log)
 		logs = append(logs, log)
 		return nil
 	})

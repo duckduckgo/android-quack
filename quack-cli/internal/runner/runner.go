@@ -104,7 +104,7 @@ type RecipeProgram interface {
 }
 
 // ActionResult contains an action's terminal outcome and ordered logs.
-// Logs and their data belong to the caller and do not share data with the log subscriber.
+// Logs and their data belong to the caller and do not share data with the event subscriber.
 type ActionResult struct {
 	Outcome domain.Outcome
 	Logs    []domain.Log
@@ -112,21 +112,21 @@ type ActionResult struct {
 
 // ActionCall prepares and executes an action against the root invocation's snapshot.
 // Preparation failures return an error. Execution failures return a terminal outcome.
-// Action logs use the root subscriber and must not be emitted again by the recipe.
+// Action logs reach the root event subscriber and must not be emitted again by the recipe.
 type ActionCall func(ctx context.Context, id domain.CapabilityID, inputs map[string]domain.Input) (ActionResult, error)
 
 // RecipeSession executes one recipe run. Its call callback accepts actions only.
 // The runner closes the session before returning the outcome.
 type RecipeSession interface {
 	// Execute invokes a recipe and synchronously calls call for actions
-	// and onLog for recipe logs. Action logs are delivered by call and must not be
-	// emitted again through onLog. Calls are sequential. Cancellation and
-	// log-delivery failure remain terminal even if recipe code catches them.
+	// and onEvent for recipe logs and steps. Action logs are delivered by call and
+	// must not be emitted again through onEvent. Calls are sequential. Cancellation
+	// and event-delivery failure remain terminal even if recipe code catches them.
 	Execute(
 		ctx context.Context,
 		invocation domain.PreparedInvocation,
 		call ActionCall,
-		onLog func(log domain.Log) error,
+		onEvent func(event domain.Event) error,
 	) (domain.Outcome, *ExecutionFailure)
 
 	// Close releases the session's local resources and joins its child execution.
@@ -285,25 +285,26 @@ var ErrUnprepared = errors.New("invocation has not been prepared")
 // takes precedence over disconnect and transport failure. Remote certainty is
 // retained independently of the terminal status.
 //
-// Logs arrive synchronously in order before the outcome. A nil onLog discards
-// logs. A callback error stops delivery with domain.RunDeliveryFailed. The caller owns
-// ctx and the callback, which must return and cancel its own blocking work.
-func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onLog func(log domain.Log) error) (domain.Outcome, error) {
+// Events arrive synchronously in order before the outcome: action logs, recipe
+// logs, and recipe steps. A nil onEvent discards events. A callback error stops
+// delivery with domain.RunDeliveryFailed. The caller owns ctx and the callback,
+// which must return and cancel its own blocking work.
+func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent func(event domain.Event) error) (domain.Outcome, error) {
 	if !prepared.Valid() {
 		return domain.Outcome{}, ErrUnprepared
 	}
 	var session RecipeSession
 	var deliveryError error
 	var stopped *domain.Outcome
-	log := func(log domain.Log) error {
+	emit := func(event domain.Event) error {
 		if deliveryError != nil {
 			return deliveryError
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if onLog != nil {
-			deliveryError = onLog(log)
+		if onEvent != nil {
+			deliveryError = onEvent(event)
 			if deliveryError != nil {
 				outcome := domain.Outcome{
 					Status:  domain.RunDeliveryFailed,
@@ -359,7 +360,7 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onLog func
 	if err := ctx.Err(); err != nil {
 		outcome = finish(ctx, domain.Outcome{}, &ExecutionFailure{Cause: err, Remote: domain.RemoteNotSent})
 	} else if prepared.invocation.Capability().ID().Kind() == domain.ActionKind {
-		outcome = executeAction(ctx, prepared.invocation, log)
+		outcome = executeAction(ctx, prepared.invocation, func(entry domain.Log) error { return emit(entry) })
 	} else if prepared.scope.recipes == nil {
 		outcome = domain.Outcome{Status: domain.RunError, Remote: domain.RemoteNotSent,
 			Code: "recipe_failed", Message: "recipe program is unavailable"}
@@ -393,10 +394,10 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onLog func
 					captured := entry
 					captured.Data = slices.Clone(entry.Data)
 					result.Logs = append(result.Logs, captured)
-					return log(entry)
+					return emit(entry)
 				})
 				return result, nil
-			}, log)
+			}, emit)
 			outcome = finish(ctx, reply, failure)
 		}
 	}

@@ -38,7 +38,7 @@ type executionSession struct {
 	initializationError error
 	invocation          domain.PreparedInvocation
 	call                runner.ActionCall
-	onLog               func(log domain.Log) error
+	onEvent             func(event domain.Event) error
 	ctx                 context.Context
 	remote              domain.RemoteState
 	fatal               *domain.Outcome
@@ -404,7 +404,7 @@ func (s *executionSession) effect() {
 
 func (s *executionSession) perform(name string, args helperArguments) goja.Value {
 	s.effect()
-	outcome := s.helper(s.ctx, s.invocation, name, args, s.onLog)
+	outcome := s.helper(s.ctx, s.invocation, name, args, s.onEvent)
 	s.accept(outcome)
 	value, err := parseJSON(s.vm, outcome.Data)
 	if err != nil {
@@ -530,7 +530,7 @@ func (s *executionSession) Execute(
 	ctx context.Context,
 	invocation domain.PreparedInvocation,
 	call runner.ActionCall,
-	onLog func(log domain.Log) error,
+	onEvent func(event domain.Event) error,
 ) (domain.Outcome, *runner.ExecutionFailure) {
 	if s.closed || s.active || !invocation.Valid() || invocation.Capability().ID().Kind() != domain.RecipeKind {
 		return domain.Outcome{}, &runner.ExecutionFailure{
@@ -546,7 +546,7 @@ func (s *executionSession) Execute(
 	s.ctx = ctx
 	s.invocation = invocation
 	s.call = call
-	s.onLog = onLog
+	s.onEvent = onEvent
 	s.rememberArguments(invocation)
 	stop := context.AfterFunc(ctx, func() { s.vm.Interrupt(ctx.Err()) })
 	defer stop()
