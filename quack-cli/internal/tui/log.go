@@ -110,7 +110,9 @@ func (l *sessionLog) replace(entry logEntry, text string) bool {
 		// Hold the top row unless the change is above the view.
 		l.scrolled += delta
 	}
-	l.moveSelectionRows(start, end, delta)
+	if delta != 0 {
+		l.moveSelectionRows(start, end, delta)
+	}
 	l.rows = slices.Replace(l.rows, start, end, rows...)
 	l.lines = slices.Replace(l.lines, i, j, lines...)
 	size += l.bytes - oldSize

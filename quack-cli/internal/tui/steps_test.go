@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +163,26 @@ func TestRecipeStepIsOneLineUpdatedInPlace(t *testing.T) {
 	assert.NotContains(t, rowWith(t, m, "    signing in"), "\x1b[3")
 	assert.NotContains(t, rowWith(t, m, "between steps"), "\x1b[3")
 	assert.Contains(t, rowWith(t, m, "done"), green)
+}
+
+func TestSelectionOnTheSpinnerLineSurvivesATick(t *testing.T) {
+	m, step := runRecipe(t, false, domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied},
+		domain.Log{Message: "preparing"},
+		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "app.login user=duck"},
+	)
+	step()
+	step()
+	spinner := slices.IndexFunc(m.log.rows, func(row logRow) bool { return strings.HasPrefix(ansi.Strip(row.text), "⣾ action") })
+	require.Positive(t, spinner)
+	m.log.marked = &span{from: point{row: spinner - 1, col: 0}, to: point{row: spinner, col: 23}}
+	m.log.mouse = mouse{dragging: true, anchor: point{row: spinner, col: 2}, pressed: point{row: spinner, col: 2}, pressedAt: time.Now()}
+
+	m.Update(m.spinner.Tick())
+
+	require.NotNil(t, m.log.marked)
+	assert.Equal(t, "preparing\n⣽ action: app.login user", m.log.markedText())
+	assert.True(t, m.log.mouse.dragging)
+	assert.False(t, m.log.mouse.pressedAt.IsZero())
 }
 
 func TestCaughtStepFailureStaysAWarning(t *testing.T) {
