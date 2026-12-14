@@ -119,7 +119,7 @@ func TestLogReplaceRewrapsMiddleEntry(t *testing.T) {
 	step := log.add("bb")
 	log.add("c")
 
-	step = log.replace(step, "123456789")
+	log.replace(step, "123456789")
 	longer := log.view()
 	log.replace(step, "x")
 	shorter := log.view()
@@ -135,7 +135,7 @@ func TestLogReplaceSplitsMultilineText(t *testing.T) {
 	step := log.add("bb")
 	log.add("c")
 
-	step = log.replace(step, "one\ntwo\nthree")
+	log.replace(step, "one\ntwo\nthree")
 	multiline := log.view()
 	log.replace(step, "done")
 	single := log.view()
@@ -177,7 +177,7 @@ func TestLogReplaceAboveScrolledViewKeepsVisibleRows(t *testing.T) {
 	log.scroll(2)
 	require.Equal(t, []string{"l1", "l2"}, log.view())
 
-	step = log.replace(step, "123456789")
+	log.replace(step, "123456789")
 	longer := log.view()
 	log.replace(step, "x")
 	shorter := log.view()
@@ -209,7 +209,7 @@ func TestLogReplaceBelowScrolledViewKeepsTopRow(t *testing.T) {
 	log.scroll(3)
 	require.Equal(t, []string{"a", "b"}, log.view())
 
-	step = log.replace(step, "123456789")
+	log.replace(step, "123456789")
 	longer := log.view()
 	log.replace(step, "x")
 	shorter := log.view()
@@ -265,11 +265,11 @@ func TestLogReplaceIgnoresEvictedEntries(t *testing.T) {
 	partial := log.add(strings.Repeat("y\n", 10_000) + "end")
 	before := log.view()
 
-	gotEvicted := log.replace(evicted, "changed")
-	gotPartial := log.replace(partial, "changed")
+	replacedEvicted := log.replace(evicted, "changed")
+	replacedPartial := log.replace(partial, "changed")
 
-	assert.Equal(t, evicted, gotEvicted)
-	assert.Equal(t, partial, gotPartial)
+	assert.False(t, replacedEvicted)
+	assert.False(t, replacedPartial)
 	assert.Equal(t, before, log.view())
 	assert.Equal(t, []string{"y", "end"}, log.view())
 }
@@ -281,8 +281,9 @@ func TestLogReplaceIgnoresEntriesFromBeforeClear(t *testing.T) {
 	log.clear()
 	log.add("new")
 
-	log.replace(old, "changed")
+	replaced := log.replace(old, "changed")
 
+	assert.False(t, replaced)
 	assert.Equal(t, []string{"new", ""}, log.view())
 }
 
@@ -307,7 +308,7 @@ func TestLogReplaceKeepsByteLimitExact(t *testing.T) {
 	log.resize(20, 2)
 	log.add("keep")
 	step := log.add("step")
-	step = log.replace(step, "a much longer step\nwith two lines")
+	log.replace(step, "a much longer step\nwith two lines")
 	log.replace(step, "s")
 	// "keep\ns\n" plus the filler reaches the cap exactly.
 	log.add(strings.Repeat("x", maxLogBytes-len("keep\ns\n")))
@@ -344,9 +345,9 @@ func TestLogReplaceWithIdenticalTextChangesNothing(t *testing.T) {
 	log.marked = &span{from: point{row: 1, col: 0}, to: point{row: 2, col: 2}}
 	before := log.view()
 
-	got := log.replace(step, "one\ntwo")
+	replaced := log.replace(step, "one\ntwo")
 
-	assert.Equal(t, step, got)
+	assert.True(t, replaced)
 	assert.Equal(t, before, log.view())
 	require.NotNil(t, log.marked)
 	assert.Equal(t, "one\ntwo", log.markedText())
@@ -371,7 +372,7 @@ func TestLogReplaceThatOverflowsKeepsNewestLines(t *testing.T) {
 	step := log.add("step")
 	log.add("newest")
 
-	step = log.replace(step, "dropped\n"+strings.Repeat("r\n", 9_999))
+	log.replace(step, "dropped\n"+strings.Repeat("r\n", 9_999))
 	log.replace(step, "ignored")
 	newest := log.view()
 	log.scroll(20_000)

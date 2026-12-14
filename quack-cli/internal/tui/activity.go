@@ -140,8 +140,8 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 			m.finishStep(domain.StepFinished{Step: a.runningStep.started.Step, Status: domain.StepCanceled, Duration: time.Since(a.runningStep.at)})
 		}
 		var text string
-		if escaped, named := a.failedSteps[event.outcome.Step]; named {
-			m.log.replace(escaped.entry, styledStep(toneStyle(steptext.Error), escaped.line, escaped.details))
+		escaped, named := a.failedSteps[event.outcome.Step]
+		if named && m.log.replace(escaped.entry, styledStep(toneStyle(steptext.Error), escaped.line, escaped.details)) {
 			text = "failed"
 			if event.outcome.Remote == domain.RemoteUnknown {
 				// The action may still have run in the app.
@@ -182,7 +182,7 @@ func (m *model) runningLine(started domain.StepStarted) string {
 
 func (m *model) tickStep() {
 	if a := m.activity; a != nil && a.runningStep != nil {
-		a.runningStep.entry = m.log.replace(a.runningStep.entry, m.runningLine(a.runningStep.started))
+		m.log.replace(a.runningStep.entry, m.runningLine(a.runningStep.started))
 	}
 }
 
@@ -201,8 +201,8 @@ func (m *model) finishStep(finished domain.StepFinished) {
 	}
 	text := styledStep(toneStyle(steptext.FinishedTone(finished.Status)), line, details)
 	var entry logEntry
-	if running != nil {
-		entry = m.log.replace(*running, text)
+	if running != nil && m.log.replace(*running, text) {
+		entry = *running
 	} else {
 		entry = m.log.add(text)
 	}

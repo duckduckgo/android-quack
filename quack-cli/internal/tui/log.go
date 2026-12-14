@@ -75,9 +75,9 @@ func (l *sessionLog) add(text string) logEntry {
 	return entry
 }
 
-func (l *sessionLog) replace(entry logEntry, text string) logEntry {
+func (l *sessionLog) replace(entry logEntry, text string) bool {
 	if entry.id <= l.evictedThrough || entry.id > l.newestEntry {
-		return entry
+		return false
 	}
 	i, _ := slices.BinarySearchFunc(l.lines, entry.id, func(line logLine, id uint64) int { return cmp.Compare(line.entry, id) })
 	j := i
@@ -87,8 +87,11 @@ func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 		oldSize += len(l.lines[j].text) + 1
 		j++
 	}
-	if i == j || sameText(l.lines[i:j], text) {
-		return entry
+	if i == j {
+		return false
+	}
+	if sameText(l.lines[i:j], text) {
+		return true
 	}
 	end := len(l.rows)
 	for _, line := range l.lines[j:] {
@@ -127,7 +130,7 @@ func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 	l.bytes = size
 	l.dropFront(dropped)
 	l.scroll(0)
-	return entry
+	return true
 }
 
 func sameText(lines []logLine, text string) bool {

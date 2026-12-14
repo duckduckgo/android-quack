@@ -204,6 +204,56 @@ func TestEscapedStepFailureTurnsRedAndNamesNoReasonTwice(t *testing.T) {
 	assert.Contains(t, rowWith(t, m, "failed"), red)
 }
 
+func TestClearDuringAStepStillShowsItsFinishedLine(t *testing.T) {
+	m, step := runRecipe(t, false, domain.Outcome{
+		Status:  domain.RunError,
+		Remote:  domain.RemoteReplied,
+		Code:    "open_app_failed",
+		Message: "cannot open",
+		Step:    1,
+	},
+		domain.StepStarted{Step: 1, Kind: domain.StepApp, Label: "open"},
+		domain.StepFinished{Step: 1, Status: domain.StepFailed, Duration: 340 * time.Millisecond, Code: "open_app_failed", Message: "cannot open"},
+	)
+
+	step()
+	m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	step()
+	step()
+
+	rows := runText(m)
+	require.GreaterOrEqual(t, len(rows), 2)
+	rows = rows[len(rows)-2:]
+	assert.Equal(t, "✗ app: open · open_app_failed: cannot open · 340ms", rows[0])
+	assert.Contains(t, rowWith(t, m, "✗ app: open"), red)
+	assert.Regexp(t, runDuration, rows[1])
+	assert.True(t, strings.HasPrefix(rows[1], "failed"))
+}
+
+func TestClearAfterTheEscapedStepShowsTheFullRunLine(t *testing.T) {
+	m, step := runRecipe(t, false, domain.Outcome{
+		Status:  domain.RunError,
+		Remote:  domain.RemoteReplied,
+		Code:    "open_app_failed",
+		Message: "cannot open",
+		Step:    1,
+	},
+		domain.StepStarted{Step: 1, Kind: domain.StepApp, Label: "open"},
+		domain.StepFinished{Step: 1, Status: domain.StepFailed, Duration: 340 * time.Millisecond, Code: "open_app_failed", Message: "cannot open"},
+	)
+
+	step()
+	step()
+	m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	step()
+
+	rows := runText(m)
+	require.NotEmpty(t, rows)
+	assert.NotContains(t, rows, "✗ app: open · open_app_failed: cannot open · 340ms")
+	assert.True(t, strings.HasPrefix(rows[len(rows)-1], "error: cannot open · remote=replied · open_app_failed · "), rows[len(rows)-1])
+	assert.Contains(t, rowWith(t, m, "error: cannot open"), red)
+}
+
 func TestFailedRunWithoutAStepIsRed(t *testing.T) {
 	m := runAll(t, false, domain.Outcome{Status: domain.RunTransportFailed, Remote: domain.RemoteNotSent, Code: "adb_failed", Message: "no device"})
 
