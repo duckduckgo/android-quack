@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `quack run` shows each recipe step (action, wait, app open, device shell, and host command) as it starts and finishes, with its duration. This includes failures that the recipe catches. Action logs are indented under their step. When a step's failure ends the recipe, its line is repeated at the end of stderr. On a terminal, unless `NO_COLOR` is set, finished steps are green, failed and canceled steps are yellow, and the repeated line is red. The outcome line on stdout is green when the run succeeds, yellow when it is canceled, and red when it fails.
+- `--output json` writes a `step` event when each recipe step starts and finishes. The `outcome` event has a `step` field when a step's failure ends the recipe.
+
+### Changed
+
+- With `--output json`, recipes no longer write `shell: ...` and `host: ... [cwd: ...]` log events. The `step` events replace them.
+
 ## [0.1.1] - 2026-12-14
 
 ### Changed

@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"math/big"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,11 +40,13 @@ type executionSession struct {
 	initializationError error
 	invocation          domain.PreparedInvocation
 	call                runner.ActionCall
-	onLog               func(log domain.Log) error
+	onEvent             func(event domain.Event) error
 	ctx                 context.Context
 	remote              domain.RemoteState
 	fatal               *domain.Outcome
-	secrets             map[string]bool
+	secrets             secrets
+	steps               domain.StepID
+	failures            map[*goja.Object]domain.StepID
 }
 
 // Start initializes an independent runtime from the compiled source snapshot.
@@ -65,7 +69,8 @@ func (p *Program) newSession(ctx context.Context, facts runner.RecipeEnvironment
 	facts.TargetVariables = maps.Clone(facts.TargetVariables)
 	s := &executionSession{
 		vm: goja.New(), facts: facts, recipes: map[string]registeredRecipe{}, selected: map[string]bool{},
-		registered: map[string]string{}, secrets: map[string]bool{}, remote: domain.RemoteNotSent,
+		registered: map[string]string{}, remote: domain.RemoteNotSent,
+		failures: map[*goja.Object]domain.StepID{},
 	}
 	s.vm.SetMaxCallStackSize(10000)
 	for _, path := range p.files {
@@ -133,7 +138,11 @@ func (s *executionSession) installAPI() error {
 			if milliseconds < 0 || milliseconds > float64(1<<63-1) || milliseconds != float64(int64(milliseconds)) {
 				panic(s.vm.NewTypeError("wait requires nonnegative integer milliseconds"))
 			}
-			s.perform("wait", helperArguments{Milliseconds: json.Number(fmt.Sprintf("%d", int64(milliseconds)))})
+			label := fmt.Sprintf("%dms", int64(milliseconds))
+			if milliseconds <= float64(math.MaxInt64/int64(time.Millisecond)) {
+				label = domain.ShortDuration(time.Duration(milliseconds) * time.Millisecond)
+			}
+			s.step(domain.StepWait, label, "wait", helperArguments{Milliseconds: json.Number(fmt.Sprintf("%d", int64(milliseconds)))})
 		},
 	} {
 		if err := api.Set(name, value); err != nil {
@@ -141,9 +150,15 @@ func (s *executionSession) installAPI() error {
 		}
 	}
 	for name, methods := range map[string]map[string]any{
-		"host":   {"exec": func(command goja.Value) string { s.effect(); return s.command("host", s.text(command)) }},
-		"device": {"shell": func(command goja.Value) string { s.effect(); return s.command("shell", s.text(command)) }},
-		"app":    {"open": func() { s.perform("openApp", helperArguments{}) }},
+		"host": {"exec": func(command goja.Value) string {
+			s.effect()
+			return s.command(domain.StepHost, "host", s.text(command))
+		}},
+		"device": {"shell": func(command goja.Value) string {
+			s.effect()
+			return s.command(domain.StepShell, "shell", s.text(command))
+		}},
+		"app": {"open": func() { s.step(domain.StepApp, "open", "openApp", helperArguments{}) }},
 	} {
 		object := s.vm.NewObject()
 		for method, value := range methods {
@@ -404,7 +419,7 @@ func (s *executionSession) effect() {
 
 func (s *executionSession) perform(name string, args helperArguments) goja.Value {
 	s.effect()
-	outcome := s.helper(s.ctx, s.invocation, name, args, s.onLog)
+	outcome := s.helper(s.ctx, s.invocation, name, args, s.onEvent)
 	s.accept(outcome)
 	value, err := parseJSON(s.vm, outcome.Data)
 	if err != nil {
@@ -421,6 +436,87 @@ func (s *executionSession) accept(outcome domain.Outcome) {
 	}
 	if outcome.Status != domain.RunOK {
 		panic(s.outcomeError(outcome))
+	}
+}
+
+func (s *executionSession) step(kind domain.StepKind, label string, name string, args helperArguments) {
+	s.effect()
+	id, started := s.beginStep(kind, label)
+	outcome := s.helper(s.ctx, s.invocation, name, args, s.onEvent)
+	if failure := s.finishStep(id, started, outcome, nil); failure != nil {
+		panic(failure)
+	}
+}
+
+func (s *executionSession) beginStep(kind domain.StepKind, label string) (domain.StepID, time.Time) {
+	s.steps++
+	if err := s.onEvent(domain.StepStarted{Step: s.steps, Kind: kind, Label: s.secrets.maskText(label)}); err != nil {
+		s.accept(s.emissionFailure(err))
+	}
+	return s.steps, time.Now()
+}
+
+func (s *executionSession) finishStep(
+	id domain.StepID,
+	started time.Time,
+	outcome domain.Outcome,
+	command *domain.CommandResult,
+) *goja.Object {
+	finished := domain.StepFinished{Step: id, Duration: time.Since(started)}
+	switch outcome.Status {
+	case domain.RunOK:
+		finished.Status = domain.StepOK
+		finished.Message = s.secrets.maskText(outcome.Message)
+		finished.Data = s.secrets.maskJSON(outcome.Data)
+	case domain.RunCanceled, domain.RunDeliveryFailed:
+		finished.Status = domain.StepCanceled
+	default:
+		finished.Status = domain.StepFailed
+		finished.Code = outcome.Code
+		if finished.Code == "" {
+			finished.Code = "recipe_failed"
+		}
+		finished.Message = s.secrets.maskText(outcome.Message)
+		if command != nil {
+			finished.Command = &domain.CommandResult{
+				ExitCode: command.ExitCode,
+				Stdout:   s.secrets.maskText(command.Stdout),
+				Stderr:   s.secrets.maskText(command.Stderr),
+			}
+		}
+	}
+	s.remote = mergeRemote(s.remote, outcome.Remote)
+	if err := s.onEvent(finished); err != nil && finished.Status != domain.StepCanceled {
+		outcome = s.emissionFailure(err)
+	}
+	if outcome.Status == domain.RunCanceled || outcome.Status == domain.RunDeliveryFailed {
+		s.fatal = &outcome
+		s.vm.Interrupt(s.fatal)
+	}
+	if outcome.Status == domain.RunOK {
+		return nil
+	}
+	failure := s.outcomeError(outcome)
+	if finished.Status == domain.StepFailed {
+		s.failures[failure] = id
+	}
+	return failure
+}
+
+func (s *executionSession) emissionFailure(err error) domain.Outcome {
+	// The runner refuses events after cancellation, which must stay a cancellation.
+	if canceled := s.ctx.Err(); canceled != nil {
+		return domain.Outcome{Status: domain.RunCanceled, Remote: domain.RemoteNotSent, Message: canceled.Error(), Cause: canceled}
+	}
+	return deliveryFailure(err)
+}
+
+func deliveryFailure(err error) domain.Outcome {
+	return domain.Outcome{
+		Status:  domain.RunDeliveryFailed,
+		Remote:  domain.RemoteNotSent,
+		Message: err.Error(),
+		Cause:   err,
 	}
 }
 
@@ -449,6 +545,7 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 	s.effect()
 	identity, err := domain.NewCapabilityID(domain.ActionKind, id)
 	inputs := map[string]domain.Input{}
+	labels := map[string]string{}
 	if err == nil && args != nil && !goja.IsUndefined(args) {
 		if goja.IsNull(args) {
 			panic(s.vm.NewTypeError("action arguments must be an object"))
@@ -458,7 +555,7 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 			panic(s.vm.NewTypeError("action arguments must be an object"))
 		}
 		for _, name := range object.Keys() {
-			_, problem := stringifyJSON(s.vm, object.Get(name))
+			encoded, problem := stringifyJSON(s.vm, object.Get(name))
 			if problem != nil {
 				err = problem
 				break
@@ -469,18 +566,32 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 				break
 			}
 			inputs[name] = domain.LiteralInput(value)
+			text, isText := value.(string)
+			if !isText {
+				text = string(encoded)
+			}
+			labels[name] = text
 		}
 	}
 	if err != nil {
-		panic(s.outcomeError(domain.Outcome{Code: "preparation_failed", Message: err.Error()}))
+		step, started := s.beginStep(domain.StepAction, id)
+		panic(s.finishStep(step, started, domain.Outcome{Status: domain.RunError, Code: "preparation_failed", Message: err.Error()}, nil))
 	}
+	words := []string{id}
+	for _, name := range slices.Sorted(maps.Keys(labels)) {
+		words = append(words, name+"="+labels[name])
+	}
+	step, started := s.beginStep(domain.StepAction, strings.Join(words, " "))
 	response, err := s.call(s.ctx, identity, inputs)
 	outcome := response.Outcome
 	logs := response.Logs
 	if err != nil {
-		panic(s.outcomeError(domain.Outcome{Code: "preparation_failed", Message: err.Error()}))
+		outcome = domain.Outcome{Status: domain.RunError, Code: "preparation_failed", Message: err.Error()}
 	}
-	s.accept(outcome)
+	s.secrets.remember(response.EnvironmentStrings...)
+	if failure := s.finishStep(step, started, outcome, nil); failure != nil {
+		panic(failure)
+	}
 	result := s.vm.NewObject()
 	_ = result.Set("message", outcome.Message)
 	if outcome.Data != nil {
@@ -507,20 +618,40 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 	return result
 }
 
-func (s *executionSession) command(name string, text string) string {
-	value := s.perform(name, helperArguments{Text: text}).ToObject(s.vm)
-	if value.Get("exitCode").ToInteger() != 0 {
-		errorObject := s.outcomeError(domain.Outcome{
-			Code:    "command_failed",
-			Message: fmt.Sprintf("command exited with status %d", value.Get("exitCode").ToInteger()),
-		})
-		_ = errorObject.Set("data", value)
-		for _, key := range []string{"exitCode", "stdout", "stderr"} {
-			_ = errorObject.Set(key, value.Get(key))
+func (s *executionSession) command(kind domain.StepKind, name string, text string) string {
+	id, started := s.beginStep(kind, text)
+	outcome := s.helper(s.ctx, s.invocation, name, helperArguments{Text: text}, s.onEvent)
+	output := outcome.Data
+	outcome.Data = nil
+	var result domain.CommandResult
+	var exited *domain.CommandResult
+	if outcome.Status == domain.RunOK {
+		if err := json.Unmarshal(output, &result); err != nil {
+			panic(s.vm.NewTypeError(err.Error()))
 		}
-		panic(errorObject)
+		if result.ExitCode != 0 {
+			exited = &result
+			outcome = domain.Outcome{
+				Status:  domain.RunError,
+				Code:    "command_failed",
+				Message: fmt.Sprintf("command exited with status %d", result.ExitCode),
+			}
+		}
 	}
-	return value.Get("stdout").String()
+	if failure := s.finishStep(id, started, outcome, exited); failure != nil {
+		if exited != nil {
+			value, err := parseJSON(s.vm, output)
+			if err != nil {
+				panic(s.vm.NewTypeError(err.Error()))
+			}
+			_ = failure.Set("data", value)
+			for _, key := range []string{"exitCode", "stdout", "stderr"} {
+				_ = failure.Set(key, value.ToObject(s.vm).Get(key))
+			}
+		}
+		panic(failure)
+	}
+	return result.Stdout
 }
 
 // Execute runs exactly one registered handler using prepared arguments.
@@ -530,7 +661,7 @@ func (s *executionSession) Execute(
 	ctx context.Context,
 	invocation domain.PreparedInvocation,
 	call runner.ActionCall,
-	onLog func(log domain.Log) error,
+	onEvent func(event domain.Event) error,
 ) (domain.Outcome, *runner.ExecutionFailure) {
 	if s.closed || s.active || !invocation.Valid() || invocation.Capability().ID().Kind() != domain.RecipeKind {
 		return domain.Outcome{}, &runner.ExecutionFailure{
@@ -546,8 +677,11 @@ func (s *executionSession) Execute(
 	s.ctx = ctx
 	s.invocation = invocation
 	s.call = call
-	s.onLog = onLog
-	s.rememberArguments(invocation)
+	s.onEvent = onEvent
+	if s.onEvent == nil {
+		s.onEvent = func(domain.Event) error { return nil }
+	}
+	s.secrets.remember(invocation.EnvironmentStrings()...)
 	stop := context.AfterFunc(ctx, func() { s.vm.Interrupt(ctx.Err()) })
 	defer stop()
 	args := s.vm.NewObject()
@@ -577,6 +711,7 @@ func (s *executionSession) Execute(
 				if !ok {
 					return
 				}
+				outcome.Step = s.failures[value]
 				if name := value.Get("name"); name != nil && name.String() == "QuackError" {
 					outcome.Message = s.text(value.Get("message"))
 					if code := value.Get("code"); code != nil && !goja.IsUndefined(code) {
@@ -599,6 +734,8 @@ func (s *executionSession) Execute(
 			outcome.Message = "recipe threw an unreadable error"
 			outcome.Data = nil
 		}
+		outcome.Message = s.secrets.maskText(outcome.Message)
+		outcome.Data = s.secrets.maskJSON(outcome.Data)
 		return outcome, nil
 	}
 	data, err := stringifyJSON(s.vm, returned)

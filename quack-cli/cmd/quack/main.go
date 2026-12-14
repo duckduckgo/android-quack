@@ -31,9 +31,11 @@ func main() {
 func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer) int {
 	c, err := parseCommand(args)
 	p := presentation{
-		stdout: stdout,
-		stderr: stderr,
-		jsonl:  c.output == "json",
+		stdout:      stdout,
+		stderr:      stderr,
+		jsonl:       c.output == "json",
+		colorStdout: terminal(stdout) && os.Getenv("NO_COLOR") == "",
+		colorStderr: terminal(stderr) && os.Getenv("NO_COLOR") == "",
 	}
 	if err != nil {
 		return p.fail("usage", err, 2)

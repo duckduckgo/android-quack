@@ -6,9 +6,7 @@ import (
 	"errors"
 	"maps"
 	"path/filepath"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -29,7 +27,7 @@ func (s *executionSession) helper(
 	invocation domain.PreparedInvocation,
 	name string,
 	args helperArguments,
-	onLog func(log domain.Log) error,
+	onEvent func(event domain.Event) error,
 ) domain.Outcome {
 	result := domain.Outcome{
 		Status: domain.RunOK,
@@ -58,8 +56,8 @@ func (s *executionSession) helper(
 	}
 
 	emit := func(log domain.Log) error {
-		if onLog != nil {
-			return onLog(log)
+		if onEvent != nil {
+			return onEvent(log)
 		}
 		return nil
 	}
@@ -78,7 +76,7 @@ func (s *executionSession) helper(
 			if !utf8.ValidString(value) {
 				return failure("env_failed", errors.New("environment value must be UTF-8"))
 			}
-			s.remember(value)
+			s.secrets.remember(value)
 			return data(value)
 		}
 		return result
@@ -95,12 +93,7 @@ func (s *executionSession) helper(
 			Message: args.Message,
 			Data:    args.Data,
 		}); err != nil {
-			return domain.Outcome{
-				Status:  domain.RunDeliveryFailed,
-				Remote:  domain.RemoteNotSent,
-				Message: err.Error(),
-				Cause:   err,
-			}
+			return deliveryFailure(err)
 		}
 		return result
 	case "wait":
@@ -137,20 +130,6 @@ func (s *executionSession) helper(
 		if name == "host" && (!filepath.IsAbs(cwd) || !command.ValidText(cwd)) {
 			return failure("host_failed", errors.New("host working directory must be absolute"))
 		}
-		display := name + ": " + s.mask(args.Text)
-		if name == "host" {
-			display += " [cwd: " + s.mask(cwd) + "]"
-		}
-		if err := emit(domain.Log{
-			Message: display,
-		}); err != nil {
-			return domain.Outcome{
-				Status:  domain.RunDeliveryFailed,
-				Remote:  domain.RemoteNotSent,
-				Message: err.Error(),
-				Cause:   err,
-			}
-		}
 		var value domain.CommandResult
 		var err error
 		if name == "host" {
@@ -173,48 +152,4 @@ func (s *executionSession) helper(
 	default:
 		return failure("invalid_helper_arguments", errors.New("unknown recipe helper"))
 	}
-}
-
-func (s *executionSession) remember(value string) {
-	if value != "" {
-		s.secrets[value] = true
-	}
-}
-
-func (s *executionSession) rememberArguments(invocation domain.PreparedInvocation) {
-	for _, arg := range invocation.Arguments() {
-		if !arg.EnvironmentDerived {
-			continue
-		}
-		if value, ok := arg.Value.AsString(); ok {
-			s.remember(value)
-		}
-		if values, ok := arg.Value.AsStringList(); ok {
-			for _, value := range values {
-				s.remember(value)
-			}
-		}
-		// Scalars keep the resolver's provenance too, even when authored as numbers.
-		if arg.Value.Kind() != domain.StringKind && arg.Value.Kind() != domain.StringListKind {
-			encoded, err := stringifyJSON(s.vm, preparedValue(s.vm, arg.Value))
-			if err == nil {
-				s.remember(string(encoded))
-			}
-		}
-	}
-}
-
-func (s *executionSession) mask(text string) string {
-	values := make([]string, 0, len(s.secrets))
-	for value := range s.secrets {
-		values = append(values, value)
-	}
-	sort.Slice(values, func(i int, j int) bool {
-		return len(values[i]) > len(values[j])
-	})
-	// Replace longer secrets first to avoid partially masking a containing value.
-	for _, value := range values {
-		text = strings.ReplaceAll(text, value, "***")
-	}
-	return text
 }

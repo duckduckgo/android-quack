@@ -16,9 +16,11 @@ import (
 )
 
 type presentation struct {
-	stdout io.Writer
-	stderr io.Writer
-	jsonl  bool
+	stdout      io.Writer
+	stderr      io.Writer
+	jsonl       bool
+	colorStdout bool
+	colorStderr bool
 }
 
 func (p presentation) text(kind string, text string) int {
@@ -339,27 +341,18 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	if err := p.invocation(prepared.Invocation()); err != nil {
 		return p.fail("presentation", err, 1)
 	}
-	outcome, err := app.Run(ctx, prepared, func(log domain.Log) error {
-		if p.jsonl {
-			return writeJSON(p.stdout, struct {
-				Type string `json:"type"`
-				domain.Log
-			}{
-				"log",
-				log,
-			})
-		}
-		if _, err := fmt.Fprintln(p.stderr, log.Message); err != nil {
-			return err
-		}
-		if log.Data != nil {
-			_, err := fmt.Fprintln(p.stderr, string(log.Data))
-			return err
-		}
-		return nil
-	})
+	events := &runEvents{presentation: p, failedLines: map[domain.StepID]string{}}
+	outcome, err := app.Run(ctx, prepared, events.write)
 	if err != nil {
 		return p.fail("execution", err, 1)
+	}
+	if line, failed := events.failedLines[outcome.Step]; failed && !p.jsonl {
+		if p.colorStderr {
+			line = errorTone.paint(line)
+		}
+		if _, err := fmt.Fprintln(p.stderr, line); err != nil {
+			return p.fail("presentation", err, 1)
+		}
 	}
 	if p.jsonl {
 		err = writeJSON(p.stdout, struct {
@@ -370,7 +363,11 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 			outcome,
 		})
 	} else {
-		_, err = fmt.Fprintf(p.stdout, "%s [%s]: %s\n", outcome.Status, outcome.Remote, outcome.Message)
+		line := fmt.Sprintf("%s [%s]: %s", outcome.Status, outcome.Remote, outcome.Message)
+		if p.colorStdout {
+			line = outcomeTone(outcome.Status).paint(line)
+		}
+		_, err = fmt.Fprintln(p.stdout, line)
 		if err == nil && outcome.Code != "" {
 			_, err = fmt.Fprintln(p.stdout, "code:", outcome.Code)
 		}
@@ -388,4 +385,171 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 		return 1
 	}
 	return 0
+}
+
+type runEvents struct {
+	presentation
+	running     *domain.StepStarted
+	failedLines map[domain.StepID]string
+}
+
+const stepIndent = "    "
+
+func (r *runEvents) write(event domain.Event) error {
+	switch event := event.(type) {
+	case domain.Log:
+		if r.jsonl {
+			return writeJSON(r.stdout, struct {
+				Type string `json:"type"`
+				domain.Log
+			}{
+				"log",
+				event,
+			})
+		}
+		text := event.Message
+		if event.Data != nil {
+			text += "\n" + string(event.Data)
+		}
+		if r.running != nil {
+			text = indent(text)
+		}
+		_, err := fmt.Fprintln(r.stderr, text)
+		return err
+	case domain.StepStarted:
+		r.running = &event
+		if r.jsonl {
+			return writeJSON(r.stdout, struct {
+				Type  string `json:"type"`
+				State string `json:"state"`
+				domain.StepStarted
+			}{
+				"step",
+				"started",
+				event,
+			})
+		}
+		_, err := fmt.Fprintln(r.stderr, stepLine("→", event))
+		return err
+	case domain.StepFinished:
+		started := domain.StepStarted{Step: event.Step}
+		if r.running != nil && r.running.Step == event.Step {
+			started = *r.running
+		}
+		r.running = nil
+		if r.jsonl {
+			return writeJSON(r.stdout, struct {
+				Type       string                `json:"type"`
+				State      string                `json:"state"`
+				Step       domain.StepID         `json:"id"`
+				Status     domain.StepStatus     `json:"status"`
+				DurationMS int64                 `json:"duration_ms"`
+				Code       string                `json:"code,omitempty"`
+				Message    string                `json:"message,omitempty"`
+				Data       json.RawMessage       `json:"data,omitempty"`
+				Command    *domain.CommandResult `json:"command,omitempty"`
+			}{
+				"step",
+				"finished",
+				event.Step,
+				event.Status,
+				event.Duration.Milliseconds(),
+				event.Code,
+				event.Message,
+				event.Data,
+				event.Command,
+			})
+		}
+		line, details := finishedText(started, event)
+		if event.Status == domain.StepFailed {
+			r.failedLines[event.Step] = line
+		}
+		if r.colorStderr {
+			line = finishedTone(event.Status).paint(line)
+		}
+		if details != "" {
+			line += "\n" + details
+		}
+		_, err := fmt.Fprintln(r.stderr, line)
+		return err
+	}
+	return nil
+}
+
+func finishedText(started domain.StepStarted, finished domain.StepFinished) (line string, details string) {
+	var parts []string
+	symbol := "✗"
+	switch {
+	case finished.Status == domain.StepOK:
+		symbol = "✓"
+		if finished.Message != "" {
+			parts = append(parts, finished.Message)
+		}
+	case finished.Status == domain.StepCanceled:
+		symbol = "⊘"
+		parts = append(parts, "canceled")
+	case finished.Command != nil:
+		parts = append(parts, fmt.Sprintf("exit %d", finished.Command.ExitCode))
+	default:
+		parts = append(parts, finished.Code+": "+finished.Message)
+	}
+	parts = append(parts, domain.ShortDuration(finished.Duration))
+	line = stepLine(symbol, started, parts...)
+	if finished.Command != nil {
+		if stderr := strings.TrimRight(finished.Command.Stderr, "\n"); stderr != "" {
+			details = indent(stderr)
+		}
+	}
+	return line, details
+}
+
+func stepLine(symbol string, started domain.StepStarted, details ...string) string {
+	parts := append([]string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}, details...)
+	return symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+stepIndent)
+}
+
+type tone int
+
+const (
+	normalTone tone = iota
+	successTone
+	warningTone
+	errorTone
+)
+
+func finishedTone(status domain.StepStatus) tone {
+	if status == domain.StepOK {
+		return successTone
+	}
+	// The recipe may still catch a failure; the outcome decides whether it is an error.
+	return warningTone
+}
+
+func outcomeTone(status domain.RunStatus) tone {
+	switch status {
+	case domain.RunOK:
+		return successTone
+	case domain.RunCanceled:
+		return warningTone
+	}
+	return errorTone
+}
+
+func (t tone) paint(text string) string {
+	var color string
+	switch t {
+	case successTone:
+		color = "\x1b[32m"
+	case warningTone:
+		color = "\x1b[33m"
+	case errorTone:
+		color = "\x1b[31m"
+	default:
+		return text
+	}
+	return color + strings.ReplaceAll(text, "\n", "\x1b[0m\n"+color) + "\x1b[0m"
+}
+
+func indent(text string) string {
+	return stepIndent + strings.ReplaceAll(text, "\n", "\n"+stepIndent)
 }

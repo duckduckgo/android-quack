@@ -308,7 +308,8 @@ func TestRunDeliversOrderedLogsBeforeAppReply(t *testing.T) {
 		Executor: executor,
 	}
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error {
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error {
+		log := event.(domain.Log)
 		delivered = append(delivered, log)
 		return nil
 	})
@@ -527,7 +528,8 @@ func TestRunCancellationInCallbackStopsFurtherDelivery(t *testing.T) {
 		Executor: executor,
 	}
 
-	outcome, err := app.Run(ctx, prepared, func(log domain.Log) error {
+	outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
+		log := event.(domain.Log)
 		logs = append(logs, log)
 		cancel()
 		return nil
@@ -570,7 +572,8 @@ func TestRunCallbackFailureWinsCleanupCancellation(t *testing.T) {
 		Executor: executor,
 	}
 
-	outcome, err := app.Run(ctx, prepared, func(log domain.Log) error {
+	outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
+		log := event.(domain.Log)
 		logs = append(logs, log)
 		return sinkError
 	})
@@ -639,7 +642,8 @@ func TestRunCallbackFailureStopsDelivery(t *testing.T) {
 		Executor: executor,
 	}
 
-	outcome, err := app.Run(context.Background(), prepared, func(log domain.Log) error {
+	outcome, err := app.Run(context.Background(), prepared, func(event domain.Event) error {
+		log := event.(domain.Log)
 		logs = append(logs, log)
 		return sinkError
 	})
