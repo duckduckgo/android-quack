@@ -376,6 +376,24 @@ func (c slowCatalog) Discover(ctx context.Context) ([]domain.Device, error) {
 	}
 }
 
+func TestInvalidateStopsAnOperationWithoutTimeout(t *testing.T) {
+	m := browser(t, capability(t, domain.ActionKind), nil)
+	m.app.Catalog = slowCatalog{catalogClient: m.app.Catalog.(catalogClient), delay: time.Hour}
+	m.options.Timeout = 0
+	prepare := m.prepare()
+	results := make(chan tea.Msg, 1)
+	go func() { results <- prepare() }()
+
+	m.invalidate()
+
+	select {
+	case result := <-results:
+		assert.ErrorIs(t, result.(ioResult).err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the superseded operation kept running")
+	}
+}
+
 func TestTimeoutLimitsOperationsUnlessZero(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
