@@ -182,7 +182,7 @@ Recipes can run app actions, open the app, run commands on your computer or devi
     Error: java.lang.SecurityException
 ```
 
-A canceled step ends with `⊘` and `canceled`. When stderr is a terminal, failed steps are red. Set `NO_COLOR` to turn color off. Labels hide values that come from environment variables as `***`. With `--output json`, each step writes a `step` event when it starts and another when it finishes:
+A canceled step ends with `⊘` and `canceled`. When a step's failure ends the recipe, its line is repeated at the end of stderr, after the other steps. On a terminal, finished steps are green, failed and canceled steps are yellow, and the repeated line is red. The outcome line on stdout is green when the run succeeds, yellow when it is canceled, and red when it fails. Logs and command output stay uncolored. Set `NO_COLOR` to turn color off. Labels hide values that come from environment variables as `***`. With `--output json`, each step writes a `step` event when it starts and another when it finishes:
 
 ```json
 {"type":"step","state":"started","id":2,"kind":"action","label":"app.greet name=Goose"}

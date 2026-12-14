@@ -39,12 +39,8 @@ func (r scriptedRecipe) Execute(
 
 func (r scriptedRecipe) Close() error { return nil }
 
-func runScriptedRecipe(t *testing.T, jsonl bool, colorStderr bool) (int, string, string) {
-	t.Helper()
-	recipe := cliCapability(t, domain.RecipeKind, "setup", "", nil)
-	local, err := domain.NewCatalog([]domain.Capability{recipe})
-	require.NoError(t, err)
-	program := scriptedRecipe{
+func failingRecipe() scriptedRecipe {
+	return scriptedRecipe{
 		events: []domain.Event{
 			domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "app.login user=duck"},
 			domain.Log{Message: "signing in\nstill signing in", Data: json.RawMessage(`{"attempt":1}`)},
@@ -74,6 +70,13 @@ func runScriptedRecipe(t *testing.T, jsonl bool, colorStderr bool) (int, string,
 			Step:    4,
 		},
 	}
+}
+
+func runScriptedRecipe(t *testing.T, program scriptedRecipe, p presentation) (int, string, string) {
+	t.Helper()
+	recipe := cliCapability(t, domain.RecipeKind, "setup", "", nil)
+	local, err := domain.NewCatalog([]domain.Capability{recipe})
+	require.NoError(t, err)
 	app := runner.Runner{
 		Catalog: &actionClient{catalog: actionCatalog(t)},
 		LocalCatalog: func(ctx context.Context, target domain.Target) (runner.LocalCapabilities, error) {
@@ -81,7 +84,7 @@ func runScriptedRecipe(t *testing.T, jsonl bool, colorStderr bool) (int, string,
 		},
 	}
 	var stdout, stderr bytes.Buffer
-	p := presentation{stdout: &stdout, stderr: &stderr, jsonl: jsonl, colorStderr: colorStderr}
+	p.stdout, p.stderr = &stdout, &stderr
 
 	status := p.runAction(context.Background(), app, domain.Invocation{Name: "setup"}, nil)
 
@@ -89,7 +92,7 @@ func runScriptedRecipe(t *testing.T, jsonl bool, colorStderr bool) (int, string,
 }
 
 func TestHumanRunShowsStepsOnStandardError(t *testing.T) {
-	status, stdout, stderr := runScriptedRecipe(t, false, false)
+	status, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{})
 
 	assert.Equal(t, 1, status)
 	assert.Equal(t, "error [replied]: command exited with status 1\ncode: command_failed\n", stdout)
@@ -110,11 +113,12 @@ between steps
     hint: root
 → wait: 1m00s
 ⊘ wait: 1m00s · canceled · 4.2s
+✗ shell: pm clear app · exit 1 · 803ms
 `, stderr)
 }
 
 func TestJSONRunReportsStepEvents(t *testing.T) {
-	status, stdout, stderr := runScriptedRecipe(t, true, true)
+	status, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{jsonl: true, colorStdout: true, colorStderr: true})
 
 	assert.Equal(t, 1, status)
 	assert.Empty(t, stderr)
@@ -135,12 +139,61 @@ func TestJSONRunReportsStepEvents(t *testing.T) {
 `, stdout)
 }
 
-func TestHumanRunColorsFailedStepsOnATerminal(t *testing.T) {
-	_, stdout, stderr := runScriptedRecipe(t, false, true)
+func TestHumanRunColorsStepsOnATerminal(t *testing.T) {
+	_, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{colorStderr: true})
 
-	assert.NotContains(t, stdout, "\x1b[")
-	assert.Contains(t, stderr, "\x1b[31m✗ app: open · open_app_failed: cannot open\x1b[0m\n\x1b[31m      app is missing · 340ms\x1b[0m\n")
-	assert.Contains(t, stderr, "\x1b[31m✗ shell: pm clear app · exit 1 · 803ms\x1b[0m\n    Error: denied\n    hint: root\n")
-	assert.Equal(t, 3, strings.Count(stderr, "\x1b[31m"), "only failed step lines are red")
-	assert.Contains(t, stderr, "✓ action: app.login user=duck · signed in · 1.2s\n")
+	assert.Equal(t, "error [replied]: command exited with status 1\ncode: command_failed\n", stdout)
+	assert.Equal(t, "→ action: app.login user=duck\n"+
+		"    signing in\n"+
+		"    still signing in\n"+
+		"    {\"attempt\":1}\n"+
+		"\x1b[32m✓ action: app.login user=duck · signed in · 1.2s\x1b[0m\n"+
+		"between steps\n"+
+		"→ wait: 2s\n"+
+		"\x1b[32m✓ wait: 2s · 2s\x1b[0m\n"+
+		"→ app: open\n"+
+		"\x1b[33m✗ app: open · open_app_failed: cannot open\x1b[0m\n"+
+		"\x1b[33m      app is missing · 340ms\x1b[0m\n"+
+		"→ shell: pm clear app\n"+
+		"\x1b[33m✗ shell: pm clear app · exit 1 · 803ms\x1b[0m\n"+
+		"    Error: denied\n"+
+		"    hint: root\n"+
+		"→ wait: 1m00s\n"+
+		"\x1b[33m⊘ wait: 1m00s · canceled · 4.2s\x1b[0m\n"+
+		"\x1b[31m✗ shell: pm clear app · exit 1 · 803ms\x1b[0m\n", stderr)
+}
+
+func TestHumanRunWithoutColorRepeatsTheFailedStep(t *testing.T) {
+	_, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{})
+
+	assert.NotContains(t, stdout+stderr, "\x1b[")
+	assert.True(t, strings.HasSuffix(stderr, "⊘ wait: 1m00s · canceled · 4.2s\n✗ shell: pm clear app · exit 1 · 803ms\n"))
+}
+
+func TestHumanRunColorsTheOutcomeOnATerminal(t *testing.T) {
+	tests := []struct {
+		outcome domain.Outcome
+		stdout  string
+	}{
+		{
+			outcome: domain.Outcome{Status: domain.RunOK, Remote: domain.RemoteReplied, Message: "done", Data: json.RawMessage(`{"user":"duck"}`)},
+			stdout:  "\x1b[32mok [replied]: done\x1b[0m\n{\"user\":\"duck\"}\n",
+		},
+		{
+			outcome: domain.Outcome{Status: domain.RunCanceled, Remote: domain.RemoteUnknown, Code: "canceled", Message: "context canceled"},
+			stdout:  "\x1b[33mcanceled [unknown]: context canceled\x1b[0m\ncode: canceled\n",
+		},
+		{
+			outcome: domain.Outcome{Status: domain.RunError, Remote: domain.RemoteReplied, Code: "boom", Message: "it broke"},
+			stdout:  "\x1b[31merror [replied]: it broke\x1b[0m\ncode: boom\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(string(test.outcome.Status), func(t *testing.T) {
+			_, stdout, stderr := runScriptedRecipe(t, scriptedRecipe{outcome: test.outcome}, presentation{colorStdout: true})
+
+			assert.Equal(t, test.stdout, stdout)
+			assert.Empty(t, stderr)
+		})
+	}
 }

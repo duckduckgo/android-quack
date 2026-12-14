@@ -19,6 +19,7 @@ type presentation struct {
 	stdout      io.Writer
 	stderr      io.Writer
 	jsonl       bool
+	colorStdout bool
 	colorStderr bool
 }
 
@@ -340,10 +341,18 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 	if err := p.invocation(prepared.Invocation()); err != nil {
 		return p.fail("presentation", err, 1)
 	}
-	events := &runEvents{presentation: p}
+	events := &runEvents{presentation: p, failedLines: map[domain.StepID]string{}}
 	outcome, err := app.Run(ctx, prepared, events.write)
 	if err != nil {
 		return p.fail("execution", err, 1)
+	}
+	if line, failed := events.failedLines[outcome.Step]; failed && !p.jsonl {
+		if p.colorStderr {
+			line = errorTone.paint(line)
+		}
+		if _, err := fmt.Fprintln(p.stderr, line); err != nil {
+			return p.fail("presentation", err, 1)
+		}
 	}
 	if p.jsonl {
 		err = writeJSON(p.stdout, struct {
@@ -354,7 +363,11 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 			outcome,
 		})
 	} else {
-		_, err = fmt.Fprintf(p.stdout, "%s [%s]: %s\n", outcome.Status, outcome.Remote, outcome.Message)
+		line := fmt.Sprintf("%s [%s]: %s", outcome.Status, outcome.Remote, outcome.Message)
+		if p.colorStdout {
+			line = outcomeTone(outcome.Status).paint(line)
+		}
+		_, err = fmt.Fprintln(p.stdout, line)
 		if err == nil && outcome.Code != "" {
 			_, err = fmt.Fprintln(p.stdout, "code:", outcome.Code)
 		}
@@ -376,7 +389,8 @@ func (p presentation) runAction(ctx context.Context, app runner.Runner, request 
 
 type runEvents struct {
 	presentation
-	running *domain.StepStarted
+	running     *domain.StepStarted
+	failedLines map[domain.StepID]string
 }
 
 const stepIndent = "    "
@@ -447,8 +461,11 @@ func (r *runEvents) write(event domain.Event) error {
 			})
 		}
 		line, details := finishedText(started, event)
-		if r.colorStderr && event.Status == domain.StepFailed {
-			line = red(line)
+		if event.Status == domain.StepFailed {
+			r.failedLines[event.Step] = line
+		}
+		if r.colorStderr {
+			line = finishedTone(event.Status).paint(line)
 		}
 		if details != "" {
 			line += "\n" + details
@@ -486,8 +503,46 @@ func finishedText(started domain.StepStarted, finished domain.StepFinished) (lin
 	return line, details
 }
 
-func red(text string) string {
-	return "\x1b[31m" + strings.ReplaceAll(text, "\n", "\x1b[0m\n\x1b[31m") + "\x1b[0m"
+type tone int
+
+const (
+	normalTone tone = iota
+	successTone
+	warningTone
+	errorTone
+)
+
+func finishedTone(status domain.StepStatus) tone {
+	if status == domain.StepOK {
+		return successTone
+	}
+	// The recipe may still catch a failure; the outcome decides whether it is an error.
+	return warningTone
+}
+
+func outcomeTone(status domain.RunStatus) tone {
+	switch status {
+	case domain.RunOK:
+		return successTone
+	case domain.RunCanceled:
+		return warningTone
+	}
+	return errorTone
+}
+
+func (t tone) paint(text string) string {
+	var color string
+	switch t {
+	case successTone:
+		color = "\x1b[32m"
+	case warningTone:
+		color = "\x1b[33m"
+	case errorTone:
+		color = "\x1b[31m"
+	default:
+		return text
+	}
+	return color + strings.ReplaceAll(text, "\n", "\x1b[0m\n"+color) + "\x1b[0m"
 }
 
 func indent(text string) string {
