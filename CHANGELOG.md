@@ -9,17 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `quack run` shows each recipe step (action, wait, app open, device shell, and host command) as it starts and finishes, with its duration. This includes failures that the recipe catches. Action logs are indented under their step. When a step's failure ends the recipe, its line is repeated at the end of stderr. On a terminal, unless `NO_COLOR` is set, finished steps are green, failed and canceled steps are yellow, and the repeated line is red. The outcome line on stdout is green when the run succeeds, yellow when it is canceled, and red when it fails.
-- The interactive TUI shows each recipe step as one line that updates in place, with a spinner while the step runs. Finished steps are green, caught failures and canceled steps are yellow, and the failure that ends the recipe is red. The run line is green when the run succeeds, yellow when it is canceled, and red when it fails. The run line shows a shorter duration, such as `done · 16.7s`.
-- `--output json` writes a `step` event when each recipe step starts and finishes. The `outcome` event has a `step` field when a step's failure ends the recipe.
+- `quack run` and the terminal UI show each recipe step as it starts and finishes, including failures the recipe catches.
+- Run output is colored: green for success, yellow for warnings, red for errors. `NO_COLOR` turns it off.
+- `--output json` writes `step` events, and the `outcome` names the step whose failure ended the recipe.
 
 ### Changed
 
-- With `--output json`, recipes no longer write `shell: ...` and `host: ... [cwd: ...]` log events. The `step` events replace them.
+- `--output json` no longer writes `shell:` and `host:` log events for recipes.
 
 ### Fixed
 
-- `quack run` canceled actions and recipes that took longer than `--timeout`, which the interactive TUI completes. The timeout now limits only finding the target and preparing the run. A run lasts until it finishes or you press Ctrl-C.
+- `quack run` no longer cancels runs that take longer than `--timeout`.
 
 ## [0.1.1] - 2026-12-14
 
