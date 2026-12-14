@@ -269,7 +269,7 @@ func (m *model) trackLater() tea.Cmd {
 }
 
 func (m *model) track() tea.Cmd {
-	ctx, cancel := context.WithTimeout(m.ctx, m.options.Timeout)
+	ctx, cancel := runner.WithLimit(m.ctx, m.options.Timeout)
 	app, gate, target, version := m.app, m.trackingGate, m.target, m.targetVersion
 	return func() tea.Msg {
 		defer cancel()

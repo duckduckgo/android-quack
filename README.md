@@ -126,6 +126,8 @@ quack run --device emulator-5554 --app com.example.debug app.greet name=Duck
 
 You can leave out `--device` and `--app` when there's only one target. Quack also reads `ANDROID_SERIAL`, so it can use the device you've selected for other ADB commands.
 
+`quack run` stops a run after 5 minutes. Use `--run-timeout 30m` for a longer limit or `--run-timeout 0` for none. `--timeout` limits finding the target and preparing the run, 10 seconds by default, and `0` also removes it.
+
 Use these commands to browse and run actions and recipes:
 
 | Command                         | What it does                                                        |

@@ -32,7 +32,7 @@ func commandHelp(name string) (string, bool) {
 		syntax = "run NAME [name=value ...] [options]"
 		description = "Prepare and run an action or recipe. Pass title= for an explicit empty string and tags='[]' for an empty list.\n" +
 			"Duplicate argument names fail. Recipes execute sequentially."
-		options += "--device --app --project --kind "
+		options += "--device --app --project --kind --run-timeout "
 	case "init":
 		syntax = "init [options]"
 		description = "Create configuration, a starter recipe, and editor types, preserving existing files.\n" +

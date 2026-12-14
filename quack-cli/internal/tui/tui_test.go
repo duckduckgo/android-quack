@@ -1,13 +1,16 @@
 package tui
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -359,4 +362,68 @@ func TestShowDataOverridePreservesToggleDuringAndAfterTargetLoads(t *testing.T) 
 	m.Update(reload())
 
 	assert.True(t, m.preferences.ShowData)
+}
+
+type slowCatalog struct {
+	catalogClient
+	delay time.Duration
+}
+
+func (c slowCatalog) Discover(ctx context.Context) ([]domain.Device, error) {
+	select {
+	case <-time.After(c.delay):
+		return c.catalogClient.Discover(ctx)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestInvalidateStopsAnOperationWithoutTimeout(t *testing.T) {
+	m := browser(t, capability(t, domain.ActionKind), nil)
+	m.app.Catalog = slowCatalog{catalogClient: m.app.Catalog.(catalogClient), delay: time.Hour}
+	m.options.Timeout = 0
+	prepare := m.prepare()
+	results := make(chan tea.Msg, 1)
+	go func() { results <- prepare() }()
+
+	m.invalidate()
+
+	select {
+	case result := <-results:
+		assert.ErrorIs(t, result.(ioResult).err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the superseded operation kept running")
+	}
+}
+
+func TestRunRejectsNegativeTimeoutBeforeStarting(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var output bytes.Buffer
+
+	err := Run(ctx, runner.Runner{}, Options{Input: strings.NewReader(""), Output: &output, Timeout: -time.Second})
+
+	require.Error(t, err)
+	assert.Empty(t, output.String())
+}
+
+func TestTimeoutLimitsOperationsUnlessZero(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		timeout  time.Duration
+		prepared bool
+	}{
+		{"limited", 10 * time.Millisecond, false},
+		{"zero", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := browser(t, capability(t, domain.ActionKind), nil)
+			m.app.Catalog = slowCatalog{catalogClient: m.app.Catalog.(catalogClient), delay: 100 * time.Millisecond}
+			m.options.Timeout = tc.timeout
+
+			m.Update(m.prepare()())
+
+			assert.Equal(t, tc.prepared, m.prepared.Valid())
+		})
+	}
 }

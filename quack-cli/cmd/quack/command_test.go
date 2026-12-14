@@ -15,7 +15,7 @@ func TestCommandOptionsMayAppearBetweenArguments(t *testing.T) {
 		{"run", "inspect", "--app", "com.example.debug", "title=", "--output=json", "--device", "phone", "tags=[]", "--kind", "action"},
 	}
 	want := command{name: "run", pkg: "com.example.debug", output: "json", serial: "phone", kind: domain.ActionKind,
-		timeout: 10 * time.Second, args: []string{"inspect", "title=", "tags=[]"}}
+		timeout: 10 * time.Second, runTimeout: 5 * time.Minute, args: []string{"inspect", "title=", "tags=[]"}}
 	for _, args := range cases {
 		got, err := parseCommand(args)
 
@@ -28,7 +28,23 @@ func TestBareCommandRequestsAutomaticStartup(t *testing.T) {
 	got, err := parseCommand(nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, command{startup: true, help: true, timeout: 10 * time.Second, output: "human"}, got)
+	assert.Equal(t, command{startup: true, help: true, timeout: 10 * time.Second, runTimeout: 5 * time.Minute, output: "human"}, got)
+}
+
+func TestZeroTimeoutsMeanNoLimit(t *testing.T) {
+	got, err := parseCommand([]string{"run", "inspect", "--timeout", "0", "--run-timeout=0"})
+
+	require.NoError(t, err)
+	assert.Zero(t, got.timeout)
+	assert.Zero(t, got.runTimeout)
+}
+
+func TestRunTimeoutAcceptsADuration(t *testing.T) {
+	got, err := parseCommand([]string{"run", "inspect", "--run-timeout", "90s"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 90*time.Second, got.runTimeout)
+	assert.Equal(t, 10*time.Second, got.timeout)
 }
 
 func TestOptionTerminatorAndAssignmentValuesRemainLiteral(t *testing.T) {
@@ -237,7 +253,34 @@ func TestCommandRejectsConflictingAndInapplicableFlags(t *testing.T) {
 				"--timeout=-1s",
 				"inspect",
 			},
-			"--timeout must be a positive duration",
+			"--timeout must be a duration of 0 or more",
+		},
+		{
+			"negative run timeout",
+			[]string{
+				"run",
+				"--run-timeout=-1s",
+				"inspect",
+			},
+			"--run-timeout must be a duration of 0 or more",
+		},
+		{
+			"list run timeout",
+			[]string{
+				"list",
+				"--run-timeout",
+				"1m",
+			},
+			"--run-timeout applies to run",
+		},
+		{
+			"ui run timeout",
+			[]string{
+				"ui",
+				"--run-timeout",
+				"1m",
+			},
+			"--run-timeout applies to run",
 		},
 	}
 	for _, tc := range cases {
@@ -252,7 +295,7 @@ func TestCommandRejectsConflictingAndInapplicableFlags(t *testing.T) {
 func TestUICommandRetainsTargetAndOutputOptions(t *testing.T) {
 	args := []string{"ui", "--device", "phone", "--app", "com.example.debug", "--project", "/project", "--output", "json"}
 	want := command{name: "ui", serial: "phone", pkg: "com.example.debug", project: "/project", output: "json", timeout: 10 * time.Second,
-		args: []string{}}
+		runTimeout: 5 * time.Minute, args: []string{}}
 
 	got, err := parseCommand(args)
 
@@ -305,7 +348,8 @@ Options:
   --app PACKAGE            Select an exact app
   --project ROOT           Select a project root containing .quack/config.toml
   --kind action|recipe     Select a capability kind for list or run
-  --timeout DURATION       Bound discovery and execution; default 10s, must be positive
+  --timeout DURATION       Bound discovery and preparation; default 10s, 0 for no limit
+  --run-timeout DURATION   Bound how long a run lasts; default 5m, 0 for no limit
   --output human|json      Human output by default; one JSON record per stdout line
   --help, -h               Show help for this command
 

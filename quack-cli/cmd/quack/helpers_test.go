@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
@@ -27,10 +28,12 @@ func actionCatalog(t *testing.T) domain.Catalog {
 }
 
 type actionClient struct {
-	executed bool
-	catalog  domain.Catalog
-	outcome  domain.Outcome
-	cancel   context.CancelFunc
+	executed         bool
+	catalog          domain.Catalog
+	outcome          domain.Outcome
+	cancel           context.CancelFunc
+	duration         time.Duration
+	describeDuration time.Duration
 }
 
 func (c *actionClient) Discover(ctx context.Context) ([]domain.Device, error) {
@@ -46,7 +49,12 @@ func (c *actionClient) Discover(ctx context.Context) ([]domain.Device, error) {
 }
 
 func (c *actionClient) Describe(ctx context.Context, target domain.Target) (runner.Description, error) {
-	return runner.Description{Catalog: c.catalog}, nil
+	select {
+	case <-time.After(c.describeDuration):
+		return runner.Description{Catalog: c.catalog}, nil
+	case <-ctx.Done():
+		return runner.Description{}, ctx.Err()
+	}
 }
 
 func (c *actionClient) Execute(
@@ -63,6 +71,11 @@ func (c *actionClient) Execute(
 			Cause:  err,
 			Remote: domain.RemoteUnknown,
 		}
+	}
+	select {
+	case <-time.After(c.duration):
+	case <-ctx.Done():
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: ctx.Err(), Remote: domain.RemoteUnknown}
 	}
 	if c.cancel != nil {
 		c.cancel()
