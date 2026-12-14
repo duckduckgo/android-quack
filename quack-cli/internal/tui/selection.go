@@ -27,8 +27,6 @@ type mouse struct {
 	pressedAt time.Time
 }
 
-// moveSelectionRows forgets selection and mouse state on rows from start up to end, which changed,
-// and moves state on later rows by delta.
 func (l *sessionLog) moveSelectionRows(start int, end int, delta int) {
 	move := func(row *int) bool {
 		switch {

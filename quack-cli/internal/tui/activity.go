@@ -23,14 +23,12 @@ type activity struct {
 	failed  map[domain.StepID]finishedStep // Failed steps, so an escaped failure can restyle its line.
 }
 
-// runningStep is a step whose line shows a spinner until it finishes.
 type runningStep struct {
 	started domain.StepStarted
 	at      time.Time
 	entry   logEntry
 }
 
-// finishedStep is the unstyled text of a finished step's log entry.
 type finishedStep struct {
 	entry   logEntry
 	line    string
@@ -76,7 +74,6 @@ func (m *model) startActivity() tea.Cmd {
 		}
 		defer func() { <-gate }()
 		outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
-			// The UI reads data bytes after delivery returns, so it keeps its own copy.
 			switch e := event.(type) {
 			case domain.Log:
 				e.Data = append([]byte(nil), e.Data...)
@@ -139,12 +136,11 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		m.busy = false
 		m.cancel = nil
 		if a.step != nil {
-			// Delivery of the step's finish failed, so the canceled run stopped it.
+			// Cancellation can drop the step's finish.
 			m.finishStep(domain.StepFinished{Step: a.step.started.Step, Status: domain.StepCanceled, Duration: time.Since(a.step.at)})
 		}
 		var text string
 		if escaped, named := a.failed[event.outcome.Step]; named {
-			// The step line already shows the reason.
 			m.log.replace(escaped.entry, styledStep(problemStyle, escaped.line, escaped.details))
 			text = "failed"
 			if event.outcome.Remote == domain.RemoteUnknown {
@@ -180,21 +176,17 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 	return waitActivity(a.ctx, a)
 }
 
-// runningLine shows a running step with the status line's spinner frame.
 func (m *model) runningLine(started domain.StepStarted) string {
 	started.Label = logText(started.Label)
 	return steptext.Line(strings.TrimSpace(m.spinner.View()), started)
 }
 
-// tickStep moves the running step's spinner to the current frame.
 func (m *model) tickStep() {
 	if a := m.activity; a != nil && a.step != nil {
 		a.step.entry = m.log.replace(a.step.entry, m.runningLine(a.step.started))
 	}
 }
 
-// finishStep replaces the running step's line with its finished line, or adds the line when
-// the step's start was not shown.
 func (m *model) finishStep(finished domain.StepFinished) {
 	a := m.activity
 	started := domain.StepStarted{Step: finished.Step}
@@ -226,8 +218,7 @@ func (m *model) finishStep(finished domain.StepFinished) {
 	}
 }
 
-// styledStep styles each line of a step line on its own, so lipgloss does not pad them to one
-// width, and leaves the details beneath unstyled.
+// Styling each line on its own stops lipgloss padding them to one width.
 func styledStep(style lipgloss.Style, line string, details string) string {
 	lines := strings.Split(line, "\n")
 	for i, text := range lines {

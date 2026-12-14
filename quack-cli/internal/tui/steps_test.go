@@ -16,8 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// scriptedRecipe is a recipe program that emits fixed events and returns a fixed outcome,
-// standing in for the recipe runtime.
 type scriptedRecipe struct {
 	events  []domain.Event
 	outcome domain.Outcome
@@ -43,8 +41,6 @@ func (r scriptedRecipe) Execute(
 
 func (r scriptedRecipe) Close() error { return nil }
 
-// runRecipe starts a recipe run that emits events and then returns outcome. Each call of the
-// returned function delivers the run's next event, or finally its outcome, to the model.
 func runRecipe(t *testing.T, showData bool, outcome domain.Outcome, events ...domain.Event) (*model, func()) {
 	t.Helper()
 	recipe := capability(t, domain.RecipeKind)
@@ -71,7 +67,6 @@ func runRecipe(t *testing.T, showData bool, outcome domain.Outcome, events ...do
 	}
 }
 
-// runAll delivers every event and the outcome.
 func runAll(t *testing.T, showData bool, outcome domain.Outcome, events ...domain.Event) *model {
 	t.Helper()
 	m, step := runRecipe(t, showData, outcome, events...)
@@ -82,7 +77,6 @@ func runAll(t *testing.T, showData bool, outcome domain.Outcome, events ...domai
 	return m
 }
 
-// runRows returns the log rows the run added, as shown, styles included.
 func runRows(m *model) []string {
 	var rows []string
 	for _, row := range m.log.view() {
@@ -100,7 +94,6 @@ func runRows(m *model) []string {
 	return rows
 }
 
-// runText returns the log rows the run added as plain text.
 func runText(m *model) []string {
 	rows := runRows(m)
 	for i, row := range rows {
@@ -109,7 +102,6 @@ func runText(m *model) []string {
 	return rows
 }
 
-// rowWith returns the styled row whose text starts with prefix.
 func rowWith(t *testing.T, m *model, prefix string) string {
 	t.Helper()
 	for _, row := range runRows(m) {

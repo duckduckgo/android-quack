@@ -30,8 +30,6 @@ type sessionLog struct {
 	evicted  uint64 // Entries up to this ID lost at least one line.
 }
 
-// logEntry identifies the lines that one add produced, so replace can rewrite them in place. Lines
-// keep their entry's ID, which stays valid while other entries change size around it.
 type logEntry struct {
 	id uint64
 }
@@ -77,8 +75,6 @@ func (l *sessionLog) add(text string) logEntry {
 	return entry
 }
 
-// replace rewrites the lines of an entry that add returned and keeps the rows on screen in place.
-// An entry that lost lines to the caps stays as it is.
 func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 	if entry.id <= l.evicted || entry.id > l.added {
 		return entry
@@ -94,7 +90,6 @@ func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 	if i == j || sameText(l.lines[i:j], text) {
 		return entry
 	}
-	// Replaced entries usually sit near the end, so count rows from there.
 	end := len(l.rows)
 	for _, line := range l.lines[j:] {
 		end -= line.rows
@@ -109,8 +104,7 @@ func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 	}
 	delta := len(rows) - oldRows
 	if l.scrolled > 0 && end > l.top() {
-		// Hold the top row when the change is in or below the view. A change above
-		// it keeps the view's distance from the bottom already.
+		// Hold the top row unless the change is above the view.
 		l.scrolled += delta
 	}
 	l.moveSelectionRows(start, end, delta)
@@ -118,7 +112,6 @@ func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 	l.lines = slices.Replace(l.lines, i, j, lines...)
 	size += l.bytes - oldSize
 
-	// Like add, a replacement that does not fit evicts everything before it.
 	dropped := 0
 	if !complete {
 		dropped = i
@@ -137,7 +130,6 @@ func (l *sessionLog) replace(entry logEntry, text string) logEntry {
 	return entry
 }
 
-// sameText reports whether text splits into exactly these lines.
 func sameText(lines []logLine, text string) bool {
 	for k, line := range lines {
 		if k > 0 {
@@ -154,7 +146,6 @@ func sameText(lines []logLine, text string) bool {
 	return text == ""
 }
 
-// dropFront evicts the oldest lines and their rows. The caller accounts for their bytes.
 func (l *sessionLog) dropFront(lines int) {
 	if lines == 0 {
 		return
@@ -205,7 +196,7 @@ func newestLines(text string) ([]logLine, int, bool) {
 }
 
 func (l *sessionLog) clear() {
-	// Entries from before the clear count as evicted, so replace leaves new lines alone.
+	// Handles from before the clear must not reach new lines.
 	*l = sessionLog{width: l.width, height: l.height, added: l.added, evicted: l.added}
 }
 
@@ -270,7 +261,6 @@ func (l *sessionLog) view() []string {
 	return view
 }
 
-// wrapInto appends the rows of one logical line and returns how many it added.
 func (l *sessionLog) wrapInto(rows *[]logRow, line string) int {
 	if l.width <= 0 {
 		return 0

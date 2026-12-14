@@ -1,5 +1,4 @@
-// Package steptext composes the unstyled text that people read for recipe steps. Plain run
-// output and the TUI both use it, so a step reads the same in each.
+// Package steptext renders recipe steps as text for plain output and the TUI.
 package steptext
 
 import (
@@ -9,19 +8,16 @@ import (
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 )
 
-// Indentation is the prefix of text that belongs to a step: logs while it runs and the output
-// beneath its finished line.
+// Indentation prefixes text that belongs to a step.
 const Indentation = "    "
 
-// Line renders a step line as the symbol, "kind: label" and any details, separated by " · ".
-// A multi-line label or detail continues indented within the line.
+// Line joins a step's symbol, "kind: label" and details, indenting continuation lines.
 func Line(symbol string, started domain.StepStarted, details ...string) string {
 	parts := append([]string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}, details...)
 	return symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+Indentation)
 }
 
-// Finished renders a finished step as its line and, for a failed command, the command's
-// standard error indented beneath. Details is empty when there is nothing beneath the line.
+// Finished returns a finished step's line and, for a failed command, its indented stderr.
 func Finished(started domain.StepStarted, finished domain.StepFinished) (line string, details string) {
 	var parts []string
 	symbol := "✗"
