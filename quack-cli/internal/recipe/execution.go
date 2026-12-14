@@ -578,7 +578,9 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 		}
 	}
 	if err != nil {
-		panic(s.outcomeError(domain.Outcome{Code: "preparation_failed", Message: err.Error()}))
+		// The call never starts, but the recipe can catch this failure, so it is still a step.
+		step, started := s.beginStep(domain.StepAction, s.mask(id))
+		panic(s.finishStep(step, started, domain.Outcome{Status: domain.RunError, Code: "preparation_failed", Message: err.Error()}, nil))
 	}
 	words := []string{id}
 	for _, name := range slices.Sorted(maps.Keys(labels)) {

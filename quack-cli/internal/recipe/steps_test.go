@@ -154,6 +154,29 @@ func TestEscapedTransportFailureNamesTheStep(t *testing.T) {
 	assert.Equal(t, domain.StepFailed, events[1].(domain.StepFinished).Status)
 }
 
+func TestActionPreparationFailureBeforeTheCallIsAStep(t *testing.T) {
+	for name, call := range map[string]string{
+		"invalidID":      `q.runAction('-bad')`,
+		"unserializable": `q.runAction('echo',{title:{toJSON(){throw new Error('nope')}}})`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, prepared := stepRecipe(t, "import q from 'quack';q.recipe({id:'entry',run(){try{"+call+"}catch(e){q.log('caught '+e.code)}}})", nil)
+			var events []domain.Event
+
+			outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
+
+			require.NoError(t, err)
+			require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
+			require.Len(t, events, 3)
+			assert.Equal(t, domain.StepAction, events[0].(domain.StepStarted).Kind)
+			finished := events[1].(domain.StepFinished)
+			assert.Equal(t, domain.StepFailed, finished.Status)
+			assert.Equal(t, "preparation_failed", finished.Code)
+			assert.Equal(t, domain.Log{Message: "caught preparation_failed"}, events[2])
+		})
+	}
+}
+
 func TestNewRecipeErrorDoesNotNameTheCaughtStep(t *testing.T) {
 	for name, body := range map[string]string{
 		"error":      `try{q.device.shell('cat missing')}catch(e){throw new Error('setup failed: '+e.code)}`,
