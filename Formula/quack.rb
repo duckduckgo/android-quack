@@ -2,9 +2,9 @@
 class Quack < Formula
   desc "Run debug actions in Android apps"
   homepage "https://github.com/duckduckgo/android-quack"
-  url "https://github.com/duckduckgo/android-quack/releases/download/0.1.1/quack-0.1.1-macos.tar.gz"
-  sha256 "6b77bd072b31dfc0263f0955be2cbf2facc7ee86d38da0b0f5a3df294eed2247"
-  version "0.1.1"
+  url "https://github.com/duckduckgo/android-quack/releases/download/0.1.2/quack-0.1.2-macos.tar.gz"
+  sha256 "f95c364fa295abe163edafc9ebc97fd86788552bc5a3a8c13c9e22547b7d6bb9"
+  version "0.1.2"
   license "Apache-2.0"
 
   depends_on :macos
