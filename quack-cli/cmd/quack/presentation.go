@@ -16,10 +16,10 @@ import (
 )
 
 type presentation struct {
-	stdout io.Writer
-	stderr io.Writer
-	jsonl  bool
-	color  bool // Colors human output on stderr.
+	stdout      io.Writer
+	stderr      io.Writer
+	jsonl       bool
+	colorStderr bool
 }
 
 func (p presentation) text(kind string, text string) int {
@@ -447,7 +447,7 @@ func (r *runEvents) write(event domain.Event) error {
 			})
 		}
 		line, details := finishedText(started, event)
-		if r.color && event.Status == domain.StepFailed {
+		if r.colorStderr && event.Status == domain.StepFailed {
 			line = red(line)
 		}
 		if details != "" {

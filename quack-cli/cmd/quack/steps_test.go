@@ -39,7 +39,7 @@ func (r scriptedRecipe) Execute(
 
 func (r scriptedRecipe) Close() error { return nil }
 
-func runScriptedRecipe(t *testing.T, jsonl bool, color bool) (int, string, string) {
+func runScriptedRecipe(t *testing.T, jsonl bool, colorStderr bool) (int, string, string) {
 	t.Helper()
 	recipe := cliCapability(t, domain.RecipeKind, "setup", "", nil)
 	local, err := domain.NewCatalog([]domain.Capability{recipe})
@@ -81,7 +81,7 @@ func runScriptedRecipe(t *testing.T, jsonl bool, color bool) (int, string, strin
 		},
 	}
 	var stdout, stderr bytes.Buffer
-	p := presentation{stdout: &stdout, stderr: &stderr, jsonl: jsonl, color: color}
+	p := presentation{stdout: &stdout, stderr: &stderr, jsonl: jsonl, colorStderr: colorStderr}
 
 	status := p.runAction(context.Background(), app, domain.Invocation{Name: "setup"}, nil)
 
