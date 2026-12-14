@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/steptext"
 )
 
 type activity struct {
@@ -17,11 +19,27 @@ type activity struct {
 	events  chan activityEvent
 	outcome *domain.Outcome
 	started time.Time
+	step    *runningStep                   // The step running now, if any.
+	failed  map[domain.StepID]finishedStep // Failed steps, so an escaped failure can restyle its line.
+}
+
+// runningStep is a step whose line shows a spinner until it finishes.
+type runningStep struct {
+	started domain.StepStarted
+	at      time.Time
+	entry   logEntry
+}
+
+// finishedStep is the unstyled text of a finished step's log entry.
+type finishedStep struct {
+	entry   logEntry
+	line    string
+	details string
 }
 
 type activityEvent struct {
 	generation uint64
-	log        *domain.Log
+	event      domain.Event // Log, StepStarted, or StepFinished.
 	outcome    *domain.Outcome
 	err        error
 }
@@ -37,7 +55,13 @@ func (m *model) startActivity() tea.Cmd {
 	// Keep event consumption alive after run cancellation so the cleanup outcome
 	// can still reach the UI. Invalidating the activity ends both lifetimes.
 	lifetime, closeActivity := context.WithCancel(m.ctx)
-	a := &activity{ctx: lifetime, close: closeActivity, events: make(chan activityEvent, 64), started: time.Now()}
+	a := &activity{
+		ctx:     lifetime,
+		close:   closeActivity,
+		events:  make(chan activityEvent, 64),
+		started: time.Now(),
+		failed:  map[domain.StepID]finishedStep{},
+	}
 	m.log.add("\n" + selectedStyle.Render("› "+m.commandLine()))
 	m.activity = a
 	ctx, cancel := context.WithCancel(m.ctx)
@@ -52,24 +76,23 @@ func (m *model) startActivity() tea.Cmd {
 		}
 		defer func() { <-gate }()
 		outcome, err := app.Run(ctx, prepared, func(event domain.Event) error {
-			var log domain.Log
-			switch event := event.(type) {
+			// The UI reads data bytes after delivery returns, so it keeps its own copy.
+			switch e := event.(type) {
 			case domain.Log:
-				log = event
-				log.Data = append([]byte(nil), log.Data...)
-			case domain.StepStarted:
-				log = domain.Log{Message: string(event.Kind) + ": " + event.Label}
-			default:
-				return nil
+				e.Data = append([]byte(nil), e.Data...)
+				event = e
+			case domain.StepFinished:
+				e.Data = append([]byte(nil), e.Data...)
+				event = e
 			}
 			select {
-			case a.events <- activityEvent{generation: generation, log: &log}:
+			case a.events <- activityEvent{generation: generation, event: event}:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
 			}
 		})
-		// The outcome follows every accepted log, after runner-owned cleanup.
+		// The outcome follows every accepted event, after runner-owned cleanup.
 		select {
 		case a.events <- activityEvent{generation: generation, outcome: &outcome, err: err}:
 		case <-lifetime.Done():
@@ -95,27 +118,47 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		return nil
 	}
 	a := m.activity
-	if event.log != nil {
-		text := logText(event.log.Message)
+	switch e := event.event.(type) {
+	case domain.Log:
+		text := logText(e.Message)
 		if m.preferences.ShowData {
-			text += dataLines(event.log.Data)
+			text += dataLines(e.Data)
+		}
+		if a.step != nil {
+			text = steptext.Indent(text)
 		}
 		m.log.add(text)
+	case domain.StepStarted:
+		a.step = &runningStep{started: e, at: time.Now()}
+		a.step.entry = m.log.add(m.runningLine(e))
+	case domain.StepFinished:
+		m.finishStep(e)
 	}
 	if event.outcome != nil {
 		a.outcome = event.outcome
 		m.busy = false
 		m.cancel = nil
-		text := logText(event.outcome.Message)
-		if text == "" {
-			text = "done"
+		if a.step != nil {
+			// Delivery of the step's finish failed, so the canceled run stopped it.
+			m.finishStep(domain.StepFinished{Step: a.step.started.Step, Status: domain.StepCanceled, Duration: time.Since(a.step.at)})
 		}
-		if event.outcome.Status != domain.RunOK {
-			text = string(event.outcome.Status) + ": " + text + " · remote=" + string(event.outcome.Remote)
-			if event.outcome.Code != "" {
-				text += " · " + event.outcome.Code
+		var text string
+		if escaped, named := a.failed[event.outcome.Step]; named {
+			// The step line already shows the reason.
+			m.log.replace(escaped.entry, styledStep(problemStyle, escaped.line, escaped.details))
+			text = problemStyle.Render("failed")
+		} else {
+			text = logText(event.outcome.Message)
+			if text == "" {
+				text = "done"
 			}
-			text = problemStyle.Render(text)
+			if event.outcome.Status != domain.RunOK {
+				text = string(event.outcome.Status) + ": " + text + " · remote=" + string(event.outcome.Remote)
+				if event.outcome.Code != "" {
+					text += " · " + event.outcome.Code
+				}
+				text = problemStyle.Render(text)
+			}
 		}
 		text += statusStyle.Render(" · " + domain.ShortDuration(time.Since(a.started)))
 		if m.preferences.ShowData {
@@ -130,6 +173,66 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 		return nil
 	}
 	return waitActivity(a.ctx, a)
+}
+
+// runningLine shows a running step with the status line's spinner frame.
+func (m *model) runningLine(started domain.StepStarted) string {
+	started.Label = logText(started.Label)
+	return steptext.Line(strings.TrimSpace(m.spinner.View()), started)
+}
+
+// tickStep moves the running step's spinner to the current frame.
+func (m *model) tickStep() {
+	if a := m.activity; a != nil && a.step != nil {
+		a.step.entry = m.log.replace(a.step.entry, m.runningLine(a.step.started))
+	}
+}
+
+// finishStep replaces the running step's line with its finished line, or adds the line when
+// the step's start was not shown.
+func (m *model) finishStep(finished domain.StepFinished) {
+	a := m.activity
+	started := domain.StepStarted{Step: finished.Step}
+	var running *logEntry
+	if a.step != nil && a.step.started.Step == finished.Step {
+		started, running = a.step.started, &a.step.entry
+	}
+	a.step = nil
+	line, details := steptext.Finished(started, finished)
+	line, details = logText(line), logText(details)
+	style := lipgloss.NewStyle()
+	switch finished.Status {
+	case domain.StepFailed:
+		style = warningStyle
+	case domain.StepOK:
+		if m.preferences.ShowData && finished.Data != nil {
+			details = steptext.Indent(logText(string(finished.Data)))
+		}
+	}
+	text := styledStep(style, line, details)
+	var entry logEntry
+	if running != nil {
+		entry = m.log.replace(*running, text)
+	} else {
+		entry = m.log.add(text)
+	}
+	if finished.Status == domain.StepFailed {
+		a.failed[finished.Step] = finishedStep{entry: entry, line: line, details: details}
+	}
+}
+
+// styledStep styles each line of a step line on its own, so lipgloss does not pad them to one
+// width, and leaves the details beneath unstyled.
+func styledStep(style lipgloss.Style, line string, details string) string {
+	lines := strings.Split(line, "\n")
+	for i, text := range lines {
+		lines[i] = style.Render(text)
+	}
+	text := strings.Join(lines, "\n")
+	if details != "" {
+		text += "\n" + details
+	}
+	return text
 }
 
 func visibleText(text string) string {

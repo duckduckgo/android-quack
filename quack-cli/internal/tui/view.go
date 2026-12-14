@@ -28,6 +28,7 @@ var (
 	statusStyle   = lipgloss.NewStyle().Faint(true)
 	ruleStyle     = lipgloss.NewStyle().Faint(true)
 	problemStyle  = lipgloss.NewStyle().Foreground(lipgloss.Red)
+	warningStyle  = lipgloss.NewStyle().Foreground(lipgloss.Yellow)
 	promptStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
 	matchStyle    = lipgloss.NewStyle().Foreground(lipgloss.Cyan)
 )
