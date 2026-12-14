@@ -30,11 +30,10 @@ type runningStep struct {
 }
 
 type finishedStep struct {
-	entry   logEntry
-	line    string
-	details string
-	message string
-	code    string
+	entry    logEntry
+	line     string
+	details  string
+	finished domain.StepFinished
 }
 
 type activityEvent struct {
@@ -141,27 +140,9 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 			// Cancellation can drop the step's finish.
 			m.finishStep(domain.StepFinished{Step: a.runningStep.started.Step, Status: domain.StepCanceled, Duration: time.Since(a.runningStep.at)})
 		}
-		var text string
 		escaped, named := a.failedSteps[event.outcome.Step]
 		shown := named && m.log.replace(escaped.entry, styledStep(toneStyle(steptext.Error), escaped.line, escaped.details))
-		if shown && escaped.message == event.outcome.Message && escaped.code == event.outcome.Code {
-			text = "failed"
-			if event.outcome.Request == domain.RequestUnanswered {
-				// The action may still have run in the app.
-				text += " · remote=unanswered"
-			}
-		} else {
-			text = logText(event.outcome.Message)
-			if text == "" {
-				text = "done"
-			}
-			if event.outcome.Status != domain.RunOK {
-				text = string(event.outcome.Status) + ": " + text + " · remote=" + string(event.outcome.Request)
-				if event.outcome.Code != "" {
-					text += " · " + event.outcome.Code
-				}
-			}
-		}
+		text := logText(steptext.OutcomeLine(*event.outcome, shown && steptext.StepExplains(escaped.finished, *event.outcome)))
 		text = styledStep(toneStyle(steptext.OutcomeTone(event.outcome.Status)), text, "")
 		text += statusStyle.Render(" · " + domain.ShortDuration(time.Since(a.started)))
 		if m.preferences.ShowData {
@@ -211,7 +192,7 @@ func (m *model) finishStep(finished domain.StepFinished) {
 	}
 	if finished.Status == domain.StepFailed {
 		a.failedSteps[finished.Step] = finishedStep{
-			entry: entry, line: line, details: details, message: finished.Message, code: finished.Code,
+			entry: entry, line: line, details: details, finished: finished,
 		}
 	}
 }

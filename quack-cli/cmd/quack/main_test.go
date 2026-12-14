@@ -761,7 +761,7 @@ func TestRunTimeoutDoesNotLimitExecution(t *testing.T) {
 	status := p.runAction(context.Background(), 50*time.Millisecond, time.Minute, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 0, status)
-	assert.Equal(t, "ok [answered]: done\n", stdout.String())
+	assert.Equal(t, "done\n", stdout.String())
 }
 
 func TestRunTimeoutCancelsALongerRun(t *testing.T) {
@@ -773,7 +773,7 @@ func TestRunTimeoutCancelsALongerRun(t *testing.T) {
 	status := p.runAction(context.Background(), time.Minute, 50*time.Millisecond, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 1, status)
-	assert.Equal(t, "canceled [unanswered]: context deadline exceeded\n", stdout.String())
+	assert.Equal(t, "canceled: context deadline exceeded · the app may have run the action\n", stdout.String())
 }
 
 func TestZeroRunTimeoutLetsARunOutliveTheTimeout(t *testing.T) {
@@ -789,7 +789,7 @@ func TestZeroRunTimeoutLetsARunOutliveTheTimeout(t *testing.T) {
 	status := p.runAction(context.Background(), 50*time.Millisecond, 0, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 0, status)
-	assert.Equal(t, "ok [answered]: done\n", stdout.String())
+	assert.Equal(t, "done\n", stdout.String())
 }
 
 func TestZeroTimeoutDoesNotLimitPreparation(t *testing.T) {
@@ -805,7 +805,7 @@ func TestZeroTimeoutDoesNotLimitPreparation(t *testing.T) {
 	status := p.runAction(context.Background(), 0, 0, app, domain.Invocation{Name: "inspect"}, nil)
 
 	assert.Equal(t, 0, status)
-	assert.Equal(t, "ok [answered]: done\n", stdout.String())
+	assert.Equal(t, "done\n", stdout.String())
 }
 
 func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
@@ -830,7 +830,7 @@ func TestRunActionPresentsHumanCancellationOutcome(t *testing.T) {
 	}, nil)
 
 	assert.Equal(t, 130, status)
-	assert.Equal(t, "canceled [unanswered]: context canceled\n", stdout.String())
+	assert.Equal(t, "canceled: context canceled · the app may have run the action\n", stdout.String())
 	assert.Equal(
 		t,
 		"started\n1.000000000000000001e-20\n",

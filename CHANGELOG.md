@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--output json` no longer writes `shell:` and `host:` log events for recipes.
 - `--output json` renames the outcome's `remote` field to `request`, with values `not_sent`, `unanswered` and `answered`.
+- `quack run` and the terminal UI end with the same outcome line, which says `done` when there is no message and notes when the app may have run the action.
 
 ### Fixed
 

@@ -240,7 +240,7 @@ func TestRethrownFailureWithANewMessageShowsTheFullRunLine(t *testing.T) {
 	rows := runText(m)
 	require.Len(t, rows, 2)
 	assert.Contains(t, rowWith(t, m, "✗ shell: ls /nope"), red)
-	assert.True(t, strings.HasPrefix(rows[1], "error: config missing: run setup first · remote=not_sent · command_failed · "), rows[1])
+	assert.Regexp(t, `^error: config missing: run setup first · command_failed · \d+ms$`, rows[1])
 }
 
 func TestClearDuringAStepStillShowsItsFinishedLine(t *testing.T) {
@@ -289,8 +289,39 @@ func TestClearAfterTheEscapedStepShowsTheFullRunLine(t *testing.T) {
 	rows := runText(m)
 	require.NotEmpty(t, rows)
 	assert.NotContains(t, rows, "✗ app: open · open_app_failed: cannot open · 340ms")
-	assert.True(t, strings.HasPrefix(rows[len(rows)-1], "error: cannot open · remote=answered · open_app_failed · "), rows[len(rows)-1])
+	assert.Regexp(t, `^error: cannot open · open_app_failed · \d+ms$`, rows[len(rows)-1])
 	assert.Contains(t, rowWith(t, m, "error: cannot open"), red)
+}
+
+func TestRunLineReadsLikePlainOutput(t *testing.T) {
+	tests := []struct {
+		outcome domain.Outcome
+		line    string
+	}{
+		{
+			outcome: domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "Downloaded privacy config version 1797151125340"},
+			line:    `^Downloaded privacy config version 1797151125340 · \d+ms$`,
+		},
+		{
+			outcome: domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered},
+			line:    `^done · \d+ms$`,
+		},
+		{
+			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "denied", Message: "no account"},
+			line:    `^error: no account · denied · \d+ms$`,
+		},
+		{
+			outcome: domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestUnanswered, Message: "context deadline exceeded"},
+			line:    `^canceled: context deadline exceeded · the app may have run the action · \d+ms$`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(string(test.outcome.Status), func(t *testing.T) {
+			m := runAll(t, false, test.outcome)
+
+			assert.Regexp(t, test.line, runText(m)[0])
+		})
+	}
 }
 
 func TestFailedRunWithoutAStepIsRed(t *testing.T) {
@@ -313,7 +344,7 @@ func TestEscapedFailureKeepsUnansweredRequestState(t *testing.T) {
 
 	rows := runText(m)
 	require.Len(t, rows, 2)
-	assert.True(t, strings.HasPrefix(rows[1], "failed · remote=unanswered · "), rows[1])
+	assert.Regexp(t, `^failed · the app may have run the action · \d+ms$`, rows[1])
 }
 
 func TestFailedCommandShowsItsStandardErrorBeneath(t *testing.T) {
@@ -362,7 +393,7 @@ func TestCanceledStepShowsCanceled(t *testing.T) {
 	rows := runText(m)
 	require.Len(t, rows, 2)
 	assert.Equal(t, "⊘ wait: 1m00s · canceled · 4.2s", rows[0])
-	assert.True(t, strings.HasPrefix(rows[1], "canceled: canceled · remote=not_sent · "), rows[1])
+	assert.Regexp(t, `^canceled: canceled · \d+ms$`, rows[1])
 	assert.Contains(t, rowWith(t, m, "⊘ wait"), yellow)
 	assert.Contains(t, rowWith(t, m, "canceled: canceled"), yellow)
 	assert.NotContains(t, rowWith(t, m, "canceled: canceled"), red)

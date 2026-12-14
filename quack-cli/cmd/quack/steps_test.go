@@ -95,7 +95,7 @@ func TestHumanRunShowsStepsOnStandardError(t *testing.T) {
 	status, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{})
 
 	assert.Equal(t, 1, status)
-	assert.Equal(t, "error [answered]: command exited with status 1\ncode: command_failed\n", stdout)
+	assert.Equal(t, "failed\n", stdout)
 	assert.Equal(t, `→ action: app.login user=duck
     signing in
     still signing in
@@ -156,7 +156,7 @@ func TestJSONRunReportsStepEvents(t *testing.T) {
 func TestHumanRunColorsStepsOnATerminal(t *testing.T) {
 	_, stdout, stderr := runScriptedRecipe(t, failingRecipe(), presentation{colorStderr: true})
 
-	assert.Equal(t, "error [answered]: command exited with status 1\ncode: command_failed\n", stdout)
+	assert.Equal(t, "failed\n", stdout)
 	assert.Equal(t, "→ action: app.login user=duck\n"+
 		"    signing in\n"+
 		"    still signing in\n"+
@@ -184,22 +184,72 @@ func TestHumanRunWithoutColorRepeatsTheFailedStep(t *testing.T) {
 	assert.True(t, strings.HasSuffix(stderr, "⊘ wait: 1m00s · canceled · 4.2s\n✗ shell: pm clear app · exit 1 · 803ms\n"))
 }
 
+func TestHumanRunPrintsTheOutcomeLineFirst(t *testing.T) {
+	data := json.RawMessage(`{"user":"duck"}`)
+	failedStep := []domain.Event{
+		domain.StepStarted{Step: 1, Kind: domain.StepApp, Label: "open"},
+		domain.StepFinished{Step: 1, Status: domain.StepFailed, Duration: time.Second, Code: "open_app_failed", Message: "cannot open"},
+	}
+	tests := []struct {
+		name    string
+		program scriptedRecipe
+		stdout  string
+	}{
+		{
+			name:    "success without message keeps data",
+			program: scriptedRecipe{outcome: domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Data: data}},
+			stdout:  "done\n{\"user\":\"duck\"}\n",
+		},
+		{
+			name:    "rejection keeps data without a code line",
+			program: scriptedRecipe{outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "denied", Message: "no account", Data: data}},
+			stdout:  "error: no account · denied\n{\"user\":\"duck\"}\n",
+		},
+		{
+			name: "escaped step failure drops data",
+			program: scriptedRecipe{events: failedStep, outcome: domain.Outcome{
+				Status: domain.RunError, Request: domain.RequestAnswered, Code: "open_app_failed", Message: "cannot open", Data: data, Step: 1,
+			}},
+			stdout: "failed\n",
+		},
+		{
+			name: "rethrown failure keeps data",
+			program: scriptedRecipe{events: failedStep, outcome: domain.Outcome{
+				Status: domain.RunError, Request: domain.RequestAnswered, Code: "open_app_failed", Message: "run setup first", Data: data, Step: 1,
+			}},
+			stdout: "error: run setup first · open_app_failed\n{\"user\":\"duck\"}\n",
+		},
+		{
+			name:    "disconnect after sending",
+			program: scriptedRecipe{outcome: domain.Outcome{Status: domain.RunDisconnected, Request: domain.RequestUnanswered, Message: "connection reset by peer"}},
+			stdout:  "disconnected: connection reset by peer · the app may have run the action\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, stdout, _ := runScriptedRecipe(t, test.program, presentation{})
+
+			assert.Equal(t, test.stdout, stdout)
+		})
+	}
+}
+
 func TestHumanRunColorsTheOutcomeOnATerminal(t *testing.T) {
 	tests := []struct {
 		outcome domain.Outcome
 		stdout  string
 	}{
 		{
-			outcome: domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "done", Data: json.RawMessage(`{"user":"duck"}`)},
-			stdout:  "\x1b[32mok [answered]: done\x1b[0m\n{\"user\":\"duck\"}\n",
+			outcome: domain.Outcome{Status: domain.RunOK, Request: domain.RequestAnswered, Message: "signed in", Data: json.RawMessage(`{"user":"duck"}`)},
+			stdout:  "\x1b[32msigned in\x1b[0m\n{\"user\":\"duck\"}\n",
 		},
 		{
-			outcome: domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestUnanswered, Code: "canceled", Message: "context canceled"},
-			stdout:  "\x1b[33mcanceled [unanswered]: context canceled\x1b[0m\ncode: canceled\n",
+			outcome: domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestNotSent, Message: "context canceled"},
+			stdout:  "\x1b[33mcanceled: context canceled\x1b[0m\n",
 		},
 		{
 			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "boom", Message: "it broke"},
-			stdout:  "\x1b[31merror [answered]: it broke\x1b[0m\ncode: boom\n",
+			stdout:  "\x1b[31merror: it broke · boom\x1b[0m\n",
 		},
 	}
 	for _, test := range tests {
