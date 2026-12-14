@@ -182,7 +182,7 @@ Recipes can run app actions, open the app, run commands on your computer or devi
     Error: java.lang.SecurityException
 ```
 
-A canceled step ends with `⊘` and `canceled`. Labels hide values that come from environment variables as `***`. With `--output json`, each step writes a `step` event when it starts and another when it finishes:
+A canceled step ends with `⊘` and `canceled`. When stderr is a terminal, failed steps are red. Set `NO_COLOR` to turn color off. Labels hide values that come from environment variables as `***`. With `--output json`, each step writes a `step` event when it starts and another when it finishes:
 
 ```json
 {"type":"step","state":"started","id":2,"kind":"action","label":"app.greet name=Goose"}

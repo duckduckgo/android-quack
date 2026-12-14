@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,7 +41,7 @@ func (r scriptedRecipe) Execute(
 
 func (r scriptedRecipe) Close() error { return nil }
 
-func runScriptedRecipe(t *testing.T, jsonl bool) (int, string, string) {
+func runScriptedRecipe(t *testing.T, jsonl bool, color bool) (int, string, string) {
 	t.Helper()
 	recipe := cliCapability(t, domain.RecipeKind, "setup", "", nil)
 	local, err := domain.NewCatalog([]domain.Capability{recipe})
@@ -82,7 +83,7 @@ func runScriptedRecipe(t *testing.T, jsonl bool) (int, string, string) {
 		},
 	}
 	var stdout, stderr bytes.Buffer
-	p := presentation{stdout: &stdout, stderr: &stderr, jsonl: jsonl}
+	p := presentation{stdout: &stdout, stderr: &stderr, jsonl: jsonl, color: color}
 
 	status := p.runAction(context.Background(), app, domain.Invocation{Name: "setup"}, nil)
 
@@ -90,7 +91,7 @@ func runScriptedRecipe(t *testing.T, jsonl bool) (int, string, string) {
 }
 
 func TestHumanRunShowsStepsOnStandardError(t *testing.T) {
-	status, stdout, stderr := runScriptedRecipe(t, false)
+	status, stdout, stderr := runScriptedRecipe(t, false, false)
 
 	assert.Equal(t, 1, status)
 	assert.Equal(t, "error [replied]: command exited with status 1\ncode: command_failed\n", stdout)
@@ -115,7 +116,7 @@ between steps
 }
 
 func TestJSONRunReportsStepEvents(t *testing.T) {
-	status, stdout, stderr := runScriptedRecipe(t, true)
+	status, stdout, stderr := runScriptedRecipe(t, true, true)
 
 	assert.Equal(t, 1, status)
 	assert.Empty(t, stderr)
@@ -134,4 +135,14 @@ func TestJSONRunReportsStepEvents(t *testing.T) {
 {"type":"step","state":"finished","id":5,"status":"canceled","duration_ms":4200}
 {"type":"outcome","status":"error","remote":"replied","code":"command_failed","message":"command exited with status 1","step":4}
 `, stdout)
+}
+
+func TestHumanRunColorsFailedStepsOnATerminal(t *testing.T) {
+	_, stdout, stderr := runScriptedRecipe(t, false, true)
+
+	assert.NotContains(t, stdout, "\x1b[")
+	assert.Contains(t, stderr, "\x1b[31m✗ app: open · open_app_failed: cannot open\x1b[0m\n\x1b[31m      app is missing · 340ms\x1b[0m\n")
+	assert.Contains(t, stderr, "\x1b[31m✗ shell: pm clear app · exit 1 · 803ms\x1b[0m\n    Error: denied\n    hint: root\n")
+	assert.Equal(t, 3, strings.Count(stderr, "\x1b[31m"), "only failed step lines are red")
+	assert.Contains(t, stderr, "✓ action: app.login user=duck · signed in · 1.2s\n")
 }
