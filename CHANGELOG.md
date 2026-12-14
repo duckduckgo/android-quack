@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `quack init` leaves an existing `config.toml` unchanged when it has `[[recipes]]` entries, and creates `recipes.ts` only when one of them lists it.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

@@ -143,7 +143,7 @@ Recipes combine app actions and host or device operations in a TypeScript file. 
 quack init
 ```
 
-This creates missing `.quack/config.toml` and `.quack/recipes.ts` files and writes `.quack/quack.d.ts`. Run `quack init` again after upgrading quack to refresh `quack.d.ts`. It keeps your edits to the other two files.
+This creates missing `.quack/config.toml` and `.quack/recipes.ts` files and writes `.quack/quack.d.ts`. Run `quack init` again after upgrading quack to refresh `quack.d.ts`. It keeps your edits to the other two files. If `config.toml` already has `[[recipes]]` entries, init leaves it unchanged and creates `recipes.ts` only when an entry lists it.
 
 ```typescript
 /// <reference path="./quack.d.ts" />
