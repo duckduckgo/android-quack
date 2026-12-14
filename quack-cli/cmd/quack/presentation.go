@@ -13,6 +13,7 @@ import (
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/recipe"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/steptext"
 )
 
 type presentation struct {
@@ -393,8 +394,6 @@ type runEvents struct {
 	failedLines map[domain.StepID]string
 }
 
-const stepIndent = "    "
-
 func (r *runEvents) write(event domain.Event) error {
 	switch event := event.(type) {
 	case domain.Log:
@@ -412,7 +411,7 @@ func (r *runEvents) write(event domain.Event) error {
 			text += "\n" + string(event.Data)
 		}
 		if r.running != nil {
-			text = indent(text)
+			text = steptext.Indent(text)
 		}
 		_, err := fmt.Fprintln(r.stderr, text)
 		return err
@@ -429,7 +428,7 @@ func (r *runEvents) write(event domain.Event) error {
 				event,
 			})
 		}
-		_, err := fmt.Fprintln(r.stderr, stepLine("→", event))
+		_, err := fmt.Fprintln(r.stderr, steptext.Line("→", event))
 		return err
 	case domain.StepFinished:
 		started := domain.StepStarted{Step: event.Step}
@@ -460,7 +459,7 @@ func (r *runEvents) write(event domain.Event) error {
 				event.Command,
 			})
 		}
-		line, details := finishedText(started, event)
+		line, details := steptext.Finished(started, event)
 		if event.Status == domain.StepFailed {
 			r.failedLines[event.Step] = line
 		}
@@ -474,38 +473,6 @@ func (r *runEvents) write(event domain.Event) error {
 		return err
 	}
 	return nil
-}
-
-func finishedText(started domain.StepStarted, finished domain.StepFinished) (line string, details string) {
-	var parts []string
-	symbol := "✗"
-	switch {
-	case finished.Status == domain.StepOK:
-		symbol = "✓"
-		if finished.Message != "" {
-			parts = append(parts, finished.Message)
-		}
-	case finished.Status == domain.StepCanceled:
-		symbol = "⊘"
-		parts = append(parts, "canceled")
-	case finished.Command != nil:
-		parts = append(parts, fmt.Sprintf("exit %d", finished.Command.ExitCode))
-	default:
-		parts = append(parts, finished.Code+": "+finished.Message)
-	}
-	parts = append(parts, domain.ShortDuration(finished.Duration))
-	line = stepLine(symbol, started, parts...)
-	if finished.Command != nil {
-		if stderr := strings.TrimRight(finished.Command.Stderr, "\n"); stderr != "" {
-			details = indent(stderr)
-		}
-	}
-	return line, details
-}
-
-func stepLine(symbol string, started domain.StepStarted, details ...string) string {
-	parts := append([]string{fmt.Sprintf("%s: %s", started.Kind, started.Label)}, details...)
-	return symbol + " " + strings.ReplaceAll(strings.Join(parts, " · "), "\n", "\n"+stepIndent)
 }
 
 type tone int
@@ -548,8 +515,4 @@ func (t tone) paint(text string) string {
 		return text
 	}
 	return color + strings.ReplaceAll(text, "\n", "\x1b[0m\n"+color) + "\x1b[0m"
-}
-
-func indent(text string) string {
-	return stepIndent + strings.ReplaceAll(text, "\n", "\n"+stepIndent)
 }
