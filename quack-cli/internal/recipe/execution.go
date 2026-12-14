@@ -500,7 +500,7 @@ func (s *executionSession) finishStep(
 		return nil
 	}
 	failure := s.outcomeError(outcome)
-	if outcome.Status == domain.RunError {
+	if finished.Status == domain.StepFailed {
 		s.failures[failure] = id
 	}
 	return failure

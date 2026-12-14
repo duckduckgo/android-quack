@@ -134,6 +134,26 @@ func TestEscapedStepFailureNamesTheStep(t *testing.T) {
 	}
 }
 
+func TestEscapedTransportFailureNamesTheStep(t *testing.T) {
+	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){q.runAction('echo',{title:'Duck',number:1})}})`, nil)
+	app.Executor = recipeAction(func(
+		ctx context.Context,
+		invocation domain.PreparedInvocation,
+		onLog func(log domain.Log) error,
+	) (domain.Outcome, *runner.ExecutionFailure) {
+		return domain.Outcome{}, &runner.ExecutionFailure{Cause: errors.New("broken pipe"), Remote: domain.RemoteUnknown}
+	})
+	var events []domain.Event
+
+	outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.RunError, outcome.Status)
+	assert.Equal(t, domain.StepID(1), outcome.Step)
+	require.Len(t, events, 2)
+	assert.Equal(t, domain.StepFailed, events[1].(domain.StepFinished).Status)
+}
+
 func TestNewRecipeErrorDoesNotNameTheCaughtStep(t *testing.T) {
 	for name, body := range map[string]string{
 		"error":      `try{q.device.shell('cat missing')}catch(e){throw new Error('setup failed: '+e.code)}`,
