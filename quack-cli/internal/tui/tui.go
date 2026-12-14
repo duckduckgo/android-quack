@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"strconv"
@@ -28,7 +29,7 @@ type Preferences struct {
 // Nil streams use Bubble Tea's terminal defaults. Environment is copied when the
 // session starts. UI loads personal preferences for a selected target; nil uses
 // namespace grouping. Timeout bounds each discovery, catalog, preparation, or
-// app-opening operation. Zero means no limit.
+// app-opening operation. Zero means no limit, and Run rejects a negative Timeout.
 // ShowData enables structured data initially, overriding personal preferences.
 // The session toggle remains available and survives target loads when ShowData is true.
 // Runs last until completion or cancellation.
@@ -52,6 +53,9 @@ type Options struct {
 // Run waits for active adapter I/O to finish releasing its resources before returning.
 // Device discovery may run concurrently with catalog, preparation, and execution calls.
 func Run(ctx context.Context, app runner.Runner, options Options) error {
+	if options.Timeout < 0 {
+		return errors.New("timeout must not be negative")
+	}
 	session, cancel := context.WithCancel(ctx)
 	m := newModel(session, app, options)
 	defer func() {

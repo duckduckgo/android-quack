@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
+	"github.com/duckduckgo/android-quack/quack-cli/internal/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -392,6 +394,17 @@ func TestInvalidateStopsAnOperationWithoutTimeout(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the superseded operation kept running")
 	}
+}
+
+func TestRunRejectsNegativeTimeoutBeforeStarting(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var output bytes.Buffer
+
+	err := Run(ctx, runner.Runner{}, Options{Input: strings.NewReader(""), Output: &output, Timeout: -time.Second})
+
+	require.Error(t, err)
+	assert.Empty(t, output.String())
 }
 
 func TestTimeoutLimitsOperationsUnlessZero(t *testing.T) {
