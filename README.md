@@ -171,27 +171,32 @@ quack run setup.greet name=Goose
 
 Recipes can run app actions, open the app, run commands on your computer or device, and pause between steps. Use TypeScript loops and conditions to combine steps, and share code between recipe files. Steps run in order, and a failure stops the recipe unless you handle it. Messages from actions and recipes appear as they run. See [quack.d.ts](quack-cli/internal/recipe/typescript/quack.d.ts) for the full recipe API documentation.
 
-`quack run` shows each step on stderr as it starts and finishes, including a failure that the recipe catches. Logs from an action are indented under its step, and a failed command shows its stderr:
+`quack run` shows each step as it starts and finishes, then the outcome:
 
 ```text
-→ app: open
-✓ app: open · 820ms
 → action: app.greet name=Goose
     greeting Goose
 ✓ action: app.greet name=Goose · Hello, Goose! · 1.2s
 → shell: pm clear com.example.debug
 ✗ shell: pm clear com.example.debug · exit 1 · 340ms
     Error: java.lang.SecurityException
+✗ shell: pm clear com.example.debug · exit 1 · 340ms
+failed
 ```
 
-A canceled step ends with `⊘` and `canceled`. When a step's failure ends the recipe, its line is repeated at the end of stderr, after the other steps. The outcome line on stdout follows: the message, or `done`, with any data beneath. A failed run shows its status, message and code, such as `error: no account · denied`, or only `failed` when the repeated step line already gives the reason. When Quack sent the request and got no answer, the line ends with `the app may have run the action`. On a terminal, finished steps are green, failed and canceled steps are yellow, and the repeated line is red. The outcome line on stdout is green when the run succeeds, yellow when it is canceled, and red when it fails. Logs and command output stay uncolored. Set `NO_COLOR` to turn color off. Step labels, messages, data, command output and a failed recipe's outcome hide values that come from environment variables as `***`. Values shorter than six characters and booleans stay visible. In the interactive TUI, each step is one line with a spinner that becomes the finished line when the step ends. Finished steps are green. A failure that the recipe catches and a canceled step are yellow. The failure that ends the recipe is red, and the run line then reads `failed`. The run line reads like the outcome line, followed by the duration. The run line is green when the run succeeds, yellow when it is canceled, and red when it fails. With `--output json`, each step writes a `step` event when it starts and another when it finishes:
+- Steps go to stderr and the outcome to stdout. When a step's failure ends the recipe, its line is repeated at the end.
+- Green means success, yellow a failure the recipe may still catch or a cancellation, and red the failure that ended the run. Set `NO_COLOR` to turn color off.
+- Values read from environment variables show as `***`, unless they are booleans or shorter than six characters.
+- The terminal UI shows the same steps, each on one line that updates while it runs.
+
+With `--output json`, each step writes a `step` event when it starts and when it finishes:
 
 ```json
 {"type":"step","state":"started","id":2,"kind":"action","label":"app.greet name=Goose"}
 {"type":"step","state":"finished","id":2,"status":"ok","duration_ms":1240,"message":"Hello, Goose!"}
 ```
 
-The `kind` is `action`, `wait`, `app`, `shell`, or `host`. The `status` is `ok`, `failed`, or `canceled`. A finished step can also have `code`, `data` for an action's result, and `command` with the exit code and output of a failed command. When a step's failure ends the recipe, the `outcome` event names the step in `step`.
+A finished step can also carry `code`, `data`, and `command`. When a step's failure ends the recipe, the `outcome` event names it in `step`.
 
 Recipe parameters support strings, numbers, large integers, booleans, string lists, and enums (`string`, `number`, `bigint`, `boolean`, `string_list`, and `enum`). You can make parameters required, give them defaults, suggest values, or read them from environment variables, just as with actions.
 
