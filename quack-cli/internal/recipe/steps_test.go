@@ -325,6 +325,34 @@ func TestOnlySecretLengthEnvironmentStringsAreMasked(t *testing.T) {
 	}
 }
 
+func TestStepResultsMaskActionEnvironmentFallbacks(t *testing.T) {
+	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){q.runAction('login')}})`,
+		map[string]string{"APP_TOKEN": "secret-value"})
+	app.Executor = recipeAction(func(
+		ctx context.Context,
+		invocation domain.PreparedInvocation,
+		onLog func(log domain.Log) error,
+	) (domain.Outcome, *runner.ExecutionFailure) {
+		token, _ := invocation.Arguments()["token"].Value.AsString()
+		return domain.Outcome{
+			Status:  domain.RunOK,
+			Remote:  domain.RemoteReplied,
+			Message: "signed in with " + token,
+			Data:    json.RawMessage(`{"token":"` + token + `"}`),
+		}, nil
+	})
+	var events []domain.Event
+
+	outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
+
+	require.NoError(t, err)
+	require.Equal(t, domain.RunOK, outcome.Status, outcome.Message)
+	assert.Equal(t, []domain.Event{
+		domain.StepStarted{Step: 1, Kind: domain.StepAction, Label: "login"},
+		domain.StepFinished{Step: 1, Status: domain.StepOK, Message: "signed in with ***", Data: json.RawMessage(`{"token":"***"}`)},
+	}, events)
+}
+
 func TestStepLabelsMaskEscapedEnvironmentValues(t *testing.T) {
 	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){
   q.runAction('echo',{number:1,tags:[q.env.TOKEN]})

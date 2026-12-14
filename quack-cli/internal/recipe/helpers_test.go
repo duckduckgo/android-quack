@@ -92,9 +92,24 @@ func preparedRecipeWithPlatform(
 		Source: "app",
 	})
 	require.NoError(t, err)
+	token, err := domain.NewParameter(domain.ParameterSpec{
+		Name:        "token",
+		Kind:        domain.StringKind,
+		Environment: "APP_TOKEN",
+	})
+	require.NoError(t, err)
+	id, err = domain.NewCapabilityID(domain.ActionKind, "login")
+	require.NoError(t, err)
+	login, err := domain.NewCapability(domain.CapabilitySpec{
+		ID:         id,
+		Parameters: []domain.Parameter{token},
+		Source:     "app",
+	})
+	require.NoError(t, err)
 	catalog, err := domain.NewCatalog([]domain.Capability{
 		echo,
 		reject,
+		login,
 	})
 	require.NoError(t, err)
 	app := runner.Runner{

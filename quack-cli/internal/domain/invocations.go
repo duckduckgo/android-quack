@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -39,6 +40,25 @@ func (p PreparedInvocation) Capability() Capability {
 // Arguments returns an independent map including absent values and provenance.
 func (p PreparedInvocation) Arguments() map[string]ResolvedArgument {
 	return maps.Clone(p.arguments)
+}
+
+// EnvironmentStrings returns the string and string list contents of environment-derived
+// arguments, ordered by parameter name.
+func (p PreparedInvocation) EnvironmentStrings() []string {
+	var values []string
+	for _, name := range slices.Sorted(maps.Keys(p.arguments)) {
+		argument := p.arguments[name]
+		if !argument.EnvironmentDerived {
+			continue
+		}
+		if value, ok := argument.Value.AsString(); ok {
+			values = append(values, value)
+		}
+		if list, ok := argument.Value.AsStringList(); ok {
+			values = append(values, list...)
+		}
+	}
+	return values
 }
 
 // Valid reports whether preparation succeeded. The zero value is invalid.

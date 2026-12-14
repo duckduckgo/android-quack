@@ -588,6 +588,7 @@ func (s *executionSession) runAction(id string, args goja.Value) goja.Value {
 	if err != nil {
 		outcome = domain.Outcome{Status: domain.RunError, Code: "preparation_failed", Message: err.Error()}
 	}
+	s.secrets.remember(response.EnvironmentStrings...)
 	if failure := s.finishStep(step, started, outcome, nil); failure != nil {
 		panic(failure)
 	}
@@ -680,7 +681,7 @@ func (s *executionSession) Execute(
 	if s.onEvent == nil {
 		s.onEvent = func(domain.Event) error { return nil }
 	}
-	s.rememberArguments(invocation)
+	s.secrets.remember(invocation.EnvironmentStrings()...)
 	stop := context.AfterFunc(ctx, func() { s.vm.Interrupt(ctx.Err()) })
 	defer stop()
 	args := s.vm.NewObject()

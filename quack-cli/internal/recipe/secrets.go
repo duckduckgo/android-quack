@@ -18,14 +18,16 @@ type secrets struct {
 	values map[string]bool
 }
 
-func (s *secrets) remember(value string) {
-	if utf8.RuneCountInString(value) < shortestSecretRunes {
-		return
+func (s *secrets) remember(values ...string) {
+	for _, value := range values {
+		if utf8.RuneCountInString(value) < shortestSecretRunes {
+			continue
+		}
+		if s.values == nil {
+			s.values = map[string]bool{}
+		}
+		s.values[value] = true
 	}
-	if s.values == nil {
-		s.values = map[string]bool{}
-	}
-	s.values[value] = true
 }
 
 func (s *secrets) maskText(text string) string {

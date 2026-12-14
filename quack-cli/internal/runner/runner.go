@@ -103,11 +103,13 @@ type RecipeProgram interface {
 	Start(ctx context.Context, environment RecipeEnvironment) (RecipeSession, error)
 }
 
-// ActionResult contains an action's terminal outcome and ordered logs.
+// ActionResult contains an action's terminal outcome, ordered logs, and the strings its
+// arguments took from the environment.
 // Logs and their data belong to the caller and do not share data with the event subscriber.
 type ActionResult struct {
-	Outcome domain.Outcome
-	Logs    []domain.Log
+	Outcome            domain.Outcome
+	Logs               []domain.Log
+	EnvironmentStrings []string
 }
 
 // ActionCall prepares and executes an action against the root invocation's snapshot.
@@ -394,7 +396,7 @@ func (a Runner) Run(ctx context.Context, prepared PreparedInvocation, onEvent fu
 				if err != nil {
 					return ActionResult{}, err
 				}
-				result := ActionResult{Logs: []domain.Log{}}
+				result := ActionResult{Logs: []domain.Log{}, EnvironmentStrings: child.EnvironmentStrings()}
 				result.Outcome = executeAction(childContext, child, func(entry domain.Log) error {
 					captured := entry
 					captured.Data = slices.Clone(entry.Data)

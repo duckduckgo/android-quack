@@ -153,19 +153,3 @@ func (s *executionSession) helper(
 		return failure("invalid_helper_arguments", errors.New("unknown recipe helper"))
 	}
 }
-
-func (s *executionSession) rememberArguments(invocation domain.PreparedInvocation) {
-	for _, arg := range invocation.Arguments() {
-		if !arg.EnvironmentDerived {
-			continue
-		}
-		if value, ok := arg.Value.AsString(); ok {
-			s.secrets.remember(value)
-		}
-		if values, ok := arg.Value.AsStringList(); ok {
-			for _, value := range values {
-				s.secrets.remember(value)
-			}
-		}
-	}
-}
