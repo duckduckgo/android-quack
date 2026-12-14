@@ -117,7 +117,7 @@ func (m *model) receiveActivity(event activityEvent) tea.Cmd {
 			}
 			text = problemStyle.Render(text)
 		}
-		text += statusStyle.Render(" · " + time.Since(a.started).Round(time.Millisecond).String())
+		text += statusStyle.Render(" · " + domain.ShortDuration(time.Since(a.started)))
 		if m.preferences.ShowData {
 			text += dataLines(event.outcome.Data)
 		}
