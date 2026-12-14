@@ -10,7 +10,8 @@ import (
 )
 
 // Initialization identifies the configuration and each successfully processed file.
-// Path and Created describe config.toml. Files are ordered configuration first.
+// Path and Created describe config.toml. Files are ordered configuration first
+// and omit recipes.ts when existing recipe entries do not list it.
 type Initialization struct {
 	Path    string
 	Created bool
@@ -30,9 +31,10 @@ type InitializationFile struct {
 // Location.Dir without ancestor lookup. Personal initialization uses Load's
 // XDG/home path and requires Location.Project to be nil.
 //
-// Existing config.toml is validated before any files change. When no recipe entry
-// references recipes.ts, a universal reference is appended without rewriting
-// existing bytes. Existing recipe files are preserved. Existing editor
+// Existing config.toml is validated before any files change. When it has no
+// recipe entries, a universal recipes.ts reference is appended without rewriting
+// existing bytes. Otherwise config.toml is left as is, and recipes.ts is skipped
+// unless an entry lists it. Existing recipe files are preserved. Existing editor
 // declarations are replaced when their bytes differ from editorTypes, through a
 // symlink's target when quack.d.ts is one.
 // Symlinks to regular files are accepted; other existing file kinds fail. New files
@@ -120,6 +122,7 @@ func Initialize(location Location, personal bool, starter string, editorTypes st
 	configFile := InitializationFile{
 		Path: path,
 	}
+	starterReferenced := true
 	if exists {
 		// Different configuration directories can link to the same TOML file.
 		existing, err := os.Open(path)
@@ -135,14 +138,15 @@ func Initialize(location Location, personal bool, starter string, editorTypes st
 		if err != nil {
 			return result, err
 		}
-		referenced := false
+		starterReferenced = false
 		for _, entry := range current.doc.Recipes {
 			if slices.Contains(entry.Files, "recipes.ts") {
-				referenced = true
+				starterReferenced = true
 				break
 			}
 		}
-		if !referenced {
+		if len(current.doc.Recipes) == 0 {
+			starterReferenced = true
 			file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 			if err != nil {
 				return result, fmt.Errorf("%s: %w", path, err)
@@ -162,15 +166,17 @@ func Initialize(location Location, personal bool, starter string, editorTypes st
 	}
 	result.Created = configFile.Created
 	result.Files = append(result.Files, configFile)
-	starterPath := filepath.Join(filepath.Dir(path), "recipes.ts")
-	created, err := publish(starterPath, starter)
-	if err != nil {
-		return result, err
+	if starterReferenced {
+		starterPath := filepath.Join(filepath.Dir(path), "recipes.ts")
+		created, err := publish(starterPath, starter)
+		if err != nil {
+			return result, err
+		}
+		result.Files = append(result.Files, InitializationFile{
+			Path:    starterPath,
+			Created: created,
+		})
 	}
-	result.Files = append(result.Files, InitializationFile{
-		Path:    starterPath,
-		Created: created,
-	})
 	typesPath := filepath.Join(filepath.Dir(path), "quack.d.ts")
 	typesFile, err := refresh(typesPath, editorTypes)
 	if err != nil {

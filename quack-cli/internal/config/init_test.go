@@ -512,6 +512,35 @@ func TestInitializePreservesScopedReference(t *testing.T) {
 	assert.Empty(t, selected.Recipes)
 }
 
+func TestInitializeSkipsStarterForCustomRecipeEntries(t *testing.T) {
+	where := location(t)
+	base := filepath.Join(where.Dir, ".quack")
+	path := filepath.Join(base, "config.toml")
+	text := "[[recipes]]\napp='com.example'\nfiles=['recipes/*.ts']\n"
+	writeConfig(t, path, text)
+
+	result, err := config.Initialize(where, false, starter, editorTypes)
+
+	require.NoError(t, err)
+	assert.Equal(t, config.Initialization{
+		Path: path,
+		Files: []config.InitializationFile{
+			{
+				Path: path,
+			},
+			{
+				Path:    filepath.Join(base, "quack.d.ts"),
+				Created: true,
+			},
+		},
+	}, result)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, text, string(data))
+	_, err = os.Stat(filepath.Join(base, "recipes.ts"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
 func TestConcurrentInitializationAppendsOnlyOneReference(t *testing.T) {
 	where := location(t)
 	path := filepath.Join(where.Dir, ".quack", "config.toml")

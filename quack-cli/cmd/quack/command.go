@@ -37,7 +37,7 @@ and tags='["eu","us"]' for two elements. The shell removes the single quotes.
 Duplicate argument names fail.
 init creates .quack/config.toml in the current directory or --project ROOT.
 init --user creates $XDG_CONFIG_HOME/quack/config.toml or ~/.config/quack/config.toml.
-Initialization preserves existing recipes and editor types and adds missing configuration references.
+Initialization preserves existing recipes, refreshes editor types, and adds a recipes reference only to configuration without recipe entries.
 Use list --kind recipe to inspect configured recipes. Recipes execute sequentially.
 Without a command, terminals open the target picker and capability browser.
 With --output json, the TUI starts with structured data visible; /data toggles it.

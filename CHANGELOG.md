@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `quack init` no longer adds a catch-all `recipes.ts` entry to `config.toml` when an existing `[[recipes]]` entry already references `recipes.ts` for any app.
+- `quack init` leaves an existing `config.toml` unchanged when it has `[[recipes]]` entries, and creates `recipes.ts` only when one of them lists it.
 
 ## [0.1.0] - 2026-12-08
 
