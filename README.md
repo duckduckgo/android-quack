@@ -169,6 +169,28 @@ quack run setup.greet name=Goose
 
 Recipes can run app actions, open the app, run commands on your computer or device, and pause between steps. Use TypeScript loops and conditions to combine steps, and share code between recipe files. Steps run in order, and a failure stops the recipe unless you handle it. Messages from actions and recipes appear as they run. See [quack.d.ts](quack-cli/internal/recipe/typescript/quack.d.ts) for the full recipe API documentation.
 
+`quack run` shows each step on stderr as it starts and finishes, including a failure that the recipe catches. Logs from an action are indented under its step, and a failed command shows its stderr:
+
+```text
+→ app: open
+✓ app: open · 820ms
+→ action: app.greet name=Goose
+    greeting Goose
+✓ action: app.greet name=Goose · Hello, Goose! · 1.2s
+→ shell: pm clear com.example.debug
+✗ shell: pm clear com.example.debug · exit 1 · 340ms
+    Error: java.lang.SecurityException
+```
+
+A canceled step ends with `⊘` and `canceled`. Labels hide values that come from environment variables as `***`. With `--output json`, each step writes a `step` event when it starts and another when it finishes:
+
+```json
+{"type":"step","state":"started","id":2,"kind":"action","label":"app.greet name=Goose"}
+{"type":"step","state":"finished","id":2,"status":"ok","duration_ms":1240,"message":"Hello, Goose!"}
+```
+
+The `kind` is `action`, `wait`, `app`, `shell`, or `host`. The `status` is `ok`, `failed`, or `canceled`. A finished step can also have `code`, `data` for an action's result, and `command` with the exit code and output of a failed command. When a step's failure ends the recipe, the `outcome` event names the step in `step`.
+
 Recipe parameters support strings, numbers, large integers, booleans, string lists, and enums (`string`, `number`, `bigint`, `boolean`, `string_list`, and `enum`). You can make parameters required, give them defaults, suggest values, or read them from environment variables, just as with actions.
 
 If an action and a recipe have the same ID, use `--kind action` or `--kind recipe` to choose between them.
