@@ -248,6 +248,34 @@ func TestStepResultsMaskEnvironmentValues(t *testing.T) {
 	}, events)
 }
 
+func TestEscapedFailureOutcomeMasksEnvironmentValues(t *testing.T) {
+	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){q.runAction('echo',{number:1,title:q.env.TOKEN})}})`,
+		map[string]string{"TOKEN": "secret-value"})
+	app.Executor = recipeAction(func(
+		ctx context.Context,
+		invocation domain.PreparedInvocation,
+		onLog func(log domain.Log) error,
+	) (domain.Outcome, *runner.ExecutionFailure) {
+		title, _ := invocation.Arguments()["title"].Value.AsString()
+		return domain.Outcome{
+			Status:  domain.RunError,
+			Remote:  domain.RemoteReplied,
+			Code:    "denied",
+			Message: "denied " + title,
+			Data:    json.RawMessage(`{"title":"` + title + `"}`),
+		}, nil
+	})
+	var events []domain.Event
+
+	outcome, err := app.Run(context.Background(), prepared, recordEvents(&events))
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.StepID(1), outcome.Step)
+	assert.Equal(t, "denied ***", outcome.Message)
+	assert.JSONEq(t, `{"title":"***"}`, string(outcome.Data))
+	assert.Equal(t, events[1].(domain.StepFinished).Message, outcome.Message)
+}
+
 func TestStepLabelsMaskEscapedEnvironmentValues(t *testing.T) {
 	app, prepared := stepRecipe(t, `import q from 'quack';q.recipe({id:'entry',run(){
   q.runAction('echo',{number:1,tags:[q.env.TOKEN]})

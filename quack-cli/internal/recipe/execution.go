@@ -733,6 +733,8 @@ func (s *executionSession) Execute(
 			outcome.Message = "recipe threw an unreadable error"
 			outcome.Data = nil
 		}
+		outcome.Message = s.secrets.maskText(outcome.Message)
+		outcome.Data = s.secrets.maskJSON(outcome.Data)
 		return outcome, nil
 	}
 	data, err := stringifyJSON(s.vm, returned)
