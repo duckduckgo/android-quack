@@ -1,6 +1,19 @@
 package domain
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// Event is one ordered item of a run's stream. Implementations are Log,
+// StepStarted, and StepFinished. Order is the contract: action logs arrive
+// between their step's StepStarted and StepFinished.
+type Event interface{ event() }
+
+func (Log) event()          {}
+func (StepStarted) event()  {}
+func (StepFinished) event() {}
 
 // Log is a run message with optional structured data. Nil Data denotes
 // absence. A JSON null is present and numeric tokens retain their wire spelling.
@@ -51,7 +64,10 @@ type Outcome struct {
 	Code    string          `json:"code,omitempty"`
 	Message string          `json:"message"`
 	Data    json.RawMessage `json:"data,omitempty"`
-	Cause   error           `json:"-"`
+	// Step names the recipe step whose failure escaped the recipe uncaught.
+	// Zero means no step failure escaped.
+	Step  StepID `json:"step,omitempty"`
+	Cause error  `json:"-"`
 }
 
 // CommandResult retains a command's exit status and separate untrimmed UTF-8
@@ -61,4 +77,73 @@ type CommandResult struct {
 	ExitCode int64  `json:"exitCode"`
 	Stdout   string `json:"stdout"`
 	Stderr   string `json:"stderr"`
+}
+
+// StepID numbers a recipe step from 1, unique within a run.
+type StepID int
+
+// StepKind names the recipe helper a step runs.
+type StepKind string
+
+const (
+	// StepAction runs an app action.
+	StepAction StepKind = "action"
+	// StepWait waits for a duration.
+	StepWait StepKind = "wait"
+	// StepApp opens the target app.
+	StepApp StepKind = "app"
+	// StepShell runs a device shell command.
+	StepShell StepKind = "shell"
+	// StepHost runs a host command.
+	StepHost StepKind = "host"
+)
+
+// StepStatus classifies how a step ended.
+type StepStatus string
+
+const (
+	// StepOK means the step succeeded.
+	StepOK StepStatus = "ok"
+	// StepFailed means the step failed. The recipe may still catch the failure.
+	StepFailed StepStatus = "failed"
+	// StepCanceled means cancellation or output delivery failure stopped the step.
+	StepCanceled StepStatus = "canceled"
+)
+
+// StepStarted reports that a recipe step began. Label omits the kind prefix,
+// for example "app.login user=duck", "5s", "open", or "pm clear app".
+type StepStarted struct {
+	Step  StepID   `json:"id"`
+	Kind  StepKind `json:"kind"`
+	Label string   `json:"label"`
+}
+
+// StepFinished reports how a started step ended. Message is the action's success
+// message or the failure message. Data is the action's result data on success
+// and follows Log's presence, number, and ownership rules. Command is set when a
+// shell or host command exits nonzero.
+type StepFinished struct {
+	Step     StepID          `json:"id"`
+	Status   StepStatus      `json:"status"`
+	Duration time.Duration   `json:"-"`
+	Code     string          `json:"code,omitempty"`
+	Message  string          `json:"message,omitempty"`
+	Data     json.RawMessage `json:"data,omitempty"`
+	Command  *CommandResult  `json:"command,omitempty"`
+}
+
+// ShortDuration formats d for people: "340ms" under a second, "1.2s" or "5s"
+// under a minute, and "1m05s" from a minute.
+func ShortDuration(d time.Duration) string {
+	if milliseconds := d.Round(time.Millisecond); milliseconds < time.Second {
+		return fmt.Sprintf("%dms", milliseconds.Milliseconds())
+	}
+	if tenths := d.Round(100 * time.Millisecond); tenths < time.Minute {
+		if tenths%time.Second == 0 {
+			return fmt.Sprintf("%ds", tenths/time.Second)
+		}
+		return fmt.Sprintf("%.1fs", tenths.Seconds())
+	}
+	seconds := int64(d.Round(time.Second) / time.Second)
+	return fmt.Sprintf("%dm%02ds", seconds/60, seconds%60)
 }
