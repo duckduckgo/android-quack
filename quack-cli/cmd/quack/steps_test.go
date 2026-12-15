@@ -105,7 +105,7 @@ between steps
 → wait: 2s
 ✓ wait: 2s · 2s
 → app: open
-✗ app: open · open_app_failed: cannot open
+✗ app: open · error[open_app_failed]: cannot open
       app is missing · 340ms
 → shell: pm clear app
 ✗ shell: pm clear app · exit 1 · 803ms
@@ -166,7 +166,7 @@ func TestHumanRunColorsStepsOnATerminal(t *testing.T) {
 		"→ wait: 2s\n"+
 		"\x1b[32m✓ wait: 2s · 2s\x1b[0m\n"+
 		"→ app: open\n"+
-		"\x1b[33m✗ app: open · open_app_failed: cannot open\x1b[0m\n"+
+		"\x1b[33m✗ app: open · error[open_app_failed]: cannot open\x1b[0m\n"+
 		"\x1b[33m      app is missing · 340ms\x1b[0m\n"+
 		"→ shell: pm clear app\n"+
 		"\x1b[33m✗ shell: pm clear app · exit 1 · 803ms\x1b[0m\n"+

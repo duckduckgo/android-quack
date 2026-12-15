@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Help is shorter and lists only the options each command uses.
-- Errors and failed runs show their code, as in `error[no_devices]: no devices found`.
+- Errors, failed runs and failed recipe steps show their code, as in `error[no_devices]: no devices found`.
 
 ### Removed
 

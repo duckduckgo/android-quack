@@ -33,7 +33,7 @@ func Finished(started domain.StepStarted, finished domain.StepFinished) (line st
 	case finished.Command != nil:
 		parts = append(parts, fmt.Sprintf("exit %d", finished.Command.ExitCode))
 	default:
-		parts = append(parts, finished.Code+": "+finished.Message)
+		parts = append(parts, "error["+finished.Code+"]: "+finished.Message)
 	}
 	parts = append(parts, domain.ShortDuration(finished.Duration))
 	line = Line(symbol, started, parts...)
