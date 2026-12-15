@@ -16,7 +16,6 @@ const usage = `Usage: quack COMMAND [options] [arguments]
 Commands:
   ui                       Open the terminal UI explicitly
   devices                  List devices and discovered apps
-  actions [FILTER]         List action definitions; FILTER matches name or description
   list [FILTER]            List capabilities, optionally selected by --kind
   run NAME [name=value ...] Prepare and run an action or recipe
   init [--user]            Create starter, editor types, and configuration
@@ -203,7 +202,7 @@ func parseCommand(args []string) (command, error) {
 		if len(c.args) == 0 {
 			return c, errors.New("run requires an action name")
 		}
-	case "actions", "list":
+	case "list":
 		if len(c.args) > 1 {
 			return c, errors.New("expected at most one filter")
 		}

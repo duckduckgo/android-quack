@@ -21,13 +21,10 @@ func commandHelp(name string) (string, bool) {
 	case "devices":
 		syntax = "devices [options]"
 		description = "List devices and discovered Quack-enabled apps."
-	case "actions", "list":
-		syntax = name + " [FILTER] [options]"
-		description = "List " + name + "; FILTER matches a name or description without regard to case."
-		options += "--device --app --project "
-		if name == "list" {
-			options += "--kind "
-		}
+	case "list":
+		syntax = "list [FILTER] [options]"
+		description = "List actions and recipes; FILTER matches a name or description without regard to case."
+		options += "--device --app --project --kind "
 	case "run":
 		syntax = "run NAME [name=value ...] [options]"
 		description = "Prepare and run an action or recipe. Pass title= for an explicit empty string and tags='[]' for an empty list.\n" +

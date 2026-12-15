@@ -61,7 +61,6 @@ func TestActionListingIgnoresBrokenLocalRecipes(t *testing.T) {
 		name    string
 		command []string
 	}{
-		{"actions", []string{"actions"}},
 		{"list action", []string{"list", "--kind", "action"}},
 	}
 	for _, tc := range cases {
@@ -239,7 +238,7 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 		{
 			"empty explicit device",
 			[]string{
-				"actions",
+				"list",
 				"--device",
 				"",
 			},
@@ -248,7 +247,7 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 		{
 			"empty explicit root",
 			[]string{
-				"actions",
+				"list",
 				"--project",
 				"",
 			},

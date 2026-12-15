@@ -95,13 +95,13 @@ func TestCLIProcessContracts(t *testing.T) {
 		{
 			"selected command help",
 			[]string{
-				"actions",
+				"list",
 				"--device",
 				"phone",
 				"--help",
 			},
 			0,
-			mustCommandHelp(t, "actions"),
+			mustCommandHelp(t, "list"),
 			"",
 		},
 		{
@@ -165,6 +165,15 @@ func TestCLIProcessContracts(t *testing.T) {
 			"removed open command",
 			[]string{
 				"open",
+			},
+			2,
+			"",
+			"error: unknown command; use quack --help\n",
+		},
+		{
+			"removed actions command",
+			[]string{
+				"actions",
 			},
 			2,
 			"",
