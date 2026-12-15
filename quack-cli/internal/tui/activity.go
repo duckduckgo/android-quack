@@ -304,10 +304,11 @@ func (m *model) applyDevices(update trackedDevices) {
 	}
 	m.prepared = runner.PreparedInvocation{}
 	m.catalog = domain.Catalog{}
-	m.message = "Target unavailable. Choose another device with /device."
-	if update.err == nil && slices.ContainsFunc(update.devices, func(d domain.Device) bool {
+	deviceReady := update.err == nil && slices.ContainsFunc(update.devices, func(d domain.Device) bool {
 		return d.Serial == m.target.Serial && d.State == domain.DeviceReady
-	}) {
+	})
+	m.message = "Target unavailable. Choose another device with /device."
+	if deviceReady {
 		m.message = "Target unavailable. Choose another app with /app or device with /device."
 	}
 	if !m.targetUnavailable {
