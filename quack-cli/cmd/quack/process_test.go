@@ -210,6 +210,20 @@ func TestCLIProcessContracts(t *testing.T) {
 			"{\"type\":\"diagnostic\",\"level\":\"error\",\"code\":\"usage\",\"message\":\"unknown command; use quack --help\"}\n",
 		},
 		{
+			"unknown option before json output",
+			[]string{"run", "x", "--bogus", "--output", "json"},
+			2,
+			"",
+			"{\"type\":\"diagnostic\",\"level\":\"error\",\"code\":\"usage\",\"message\":\"invalid command options; use quack --help\"}\n",
+		},
+		{
+			"invalid option value before json output",
+			[]string{"run", "x", "--timeout", "soon", "--output", "json"},
+			2,
+			"",
+			"{\"type\":\"diagnostic\",\"level\":\"error\",\"code\":\"usage\",\"message\":\"--timeout must be a duration of 0 or more\"}\n",
+		},
+		{
 			"duplicate argument",
 			[]string{
 				"run",

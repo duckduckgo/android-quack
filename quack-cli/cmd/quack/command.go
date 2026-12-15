@@ -76,9 +76,10 @@ func parseCommand(args []string) (command, error) {
 	} {
 		flags.Func(name, "", func(value string) (err error) {
 			defer func() {
-				if err != nil {
+				if err != nil && optionError == nil {
 					optionError = err
 				}
+				err = nil
 			}()
 			if previous, ok := seen[name]; ok && previous != value {
 				return fmt.Errorf("conflicting repeated --%s values", name)
@@ -117,10 +118,10 @@ func parseCommand(args []string) (command, error) {
 	flags.BoolVar(&c.help, "h", false, "")
 	options, positional, splitErr := splitCommandOptions(flags, args[1:])
 	if err := flags.Parse(options); err != nil {
-		if optionError != nil {
-			return c, optionError
-		}
 		return c, errors.New("invalid command options; use quack --help")
+	}
+	if optionError != nil {
+		return c, optionError
 	}
 	if splitErr != nil {
 		return c, splitErr
@@ -180,9 +181,11 @@ func parseCommand(args []string) (command, error) {
 
 // splitCommandOptions preserves option values and positional order while allowing
 // options between arguments. Tokens after -- remain positional even with a leading hyphen.
+// It skips unknown options so that the options after them still apply.
 func splitCommandOptions(flags *flag.FlagSet, args []string) ([]string, []string, error) {
 	options := []string{}
 	positional := []string{}
+	var unknown error
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -196,7 +199,8 @@ func splitCommandOptions(flags *flag.FlagSet, args []string) ([]string, []string
 		name, _, hasValue := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-"), "=")
 		option := flags.Lookup(name)
 		if option == nil {
-			return options, positional, errors.New("invalid command options; use quack --help")
+			unknown = errors.New("invalid command options; use quack --help")
+			continue
 		}
 		options = append(options, arg)
 		boolean, ok := option.Value.(interface{ IsBoolFlag() bool })
@@ -209,5 +213,5 @@ func splitCommandOptions(flags *flag.FlagSet, args []string) ([]string, []string
 		i++
 		options = append(options, args[i])
 	}
-	return options, positional, nil
+	return options, positional, unknown
 }
