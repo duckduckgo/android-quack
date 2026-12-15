@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,6 +25,7 @@ func TestCLIProcessContracts(t *testing.T) {
 		"HOME=" + root,
 		"XDG_CONFIG_HOME=" + filepath.Join(root, "personal"),
 	}
+	usage := strings.Replace(mustCommandHelp(t, ""), "quack "+Version, "quack m10-test", 1)
 	cases := []struct {
 		name   string
 		args   []string
