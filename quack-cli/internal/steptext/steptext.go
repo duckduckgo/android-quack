@@ -103,11 +103,11 @@ func OutcomeLine(outcome domain.Outcome, explained bool) string {
 		line = "failed"
 	default:
 		line = string(outcome.Status)
+		if outcome.Code != "" {
+			line += "[" + outcome.Code + "]"
+		}
 		if outcome.Message != "" {
 			line += ": " + outcome.Message
-		}
-		if outcome.Code != "" {
-			line += " · " + outcome.Code
 		}
 	}
 	if outcome.Request == domain.RequestUnanswered {

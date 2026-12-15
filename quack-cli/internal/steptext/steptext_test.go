@@ -28,7 +28,7 @@ func TestOutcomeLine(t *testing.T) {
 		{
 			name:    "app rejects",
 			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "denied", Message: "no account"},
-			line:    "error: no account · denied",
+			line:    "error[denied]: no account",
 		},
 		{
 			name:    "escaped step failure",
@@ -46,13 +46,13 @@ func TestOutcomeLine(t *testing.T) {
 			name:    "rethrown with a new message",
 			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestNotSent, Code: "open_app_failed", Message: "run setup first", Step: 2},
 			failed:  escaped,
-			line:    "error: run setup first · open_app_failed",
+			line:    "error[open_app_failed]: run setup first",
 		},
 		{
 			name:    "failure named by another step",
 			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestNotSent, Code: "open_app_failed", Message: "cannot open", Step: 3},
 			failed:  escaped,
-			line:    "error: cannot open · open_app_failed",
+			line:    "error[open_app_failed]: cannot open",
 		},
 		{
 			name:    "timeout after sending",

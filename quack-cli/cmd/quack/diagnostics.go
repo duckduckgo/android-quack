@@ -52,13 +52,12 @@ func diagnostic(err error) string {
 		switch lookup.Code {
 		case domain.MissingCatalogCapability:
 			return fmt.Sprintf(
-				"%s: no %s capability named %q; use quack list to inspect available names",
-				lookup.Code,
+				"no %s capability named %q; use quack list to inspect available names",
 				lookup.Kind,
 				lookup.Name,
 			)
 		case domain.AmbiguousCatalogCapability:
-			return fmt.Sprintf("%s: capability %q is ambiguous; select --kind action or --kind recipe", lookup.Code, lookup.Name)
+			return fmt.Sprintf("capability %q is ambiguous; select --kind action or --kind recipe", lookup.Name)
 		}
 	}
 	var problem *domain.TargetError

@@ -273,7 +273,7 @@ func TestFailedOutcomePresentationKeepsCompletedExecution(t *testing.T) {
 	assert.True(t, client.executed)
 	assert.Equal(
 		t,
-		"started\n1.000000000000000001e-20\nerror: output closed\n",
+		"started\n1.000000000000000001e-20\nerror[presentation]: output closed\n",
 		stderr.String(),
 	)
 }
