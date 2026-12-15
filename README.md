@@ -130,12 +130,12 @@ You can leave out `--device` and `--app` when there's only one target. Quack als
 
 Use these commands to browse and run actions and recipes:
 
-| Command                         | What it does                                                        |
-| ------------------------------- | ------------------------------------------------------------------- |
-| `quack`                         | Open the terminal UI, or show help outside a terminal or when agent/CI settings suppress it. |
-| `quack help [command]`         | Show general help or help for a command.                             |
-| `quack list [query]`            | List actions and recipes, optionally filtering names or descriptions.           |
-| `quack run <id> [key=value]...` | Run an action or recipe.                                            |
+| Command                            | What it does                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| `quack`                            | Open the terminal UI. Outside a terminal, or under an agent or CI, show help instead.    |
+| `quack help [command]`             | Show general help, or help for a command.                                        |
+| `quack list [filter]`              | List the actions and recipes the app offers, optionally filtered by name or description. |
+| `quack run <name> [name=value]...` | Run an action or recipe.                                                         |
 
 ### Recipes
 
@@ -217,7 +217,7 @@ The path points to the project containing `.quack/`. An explicit `--project` or 
 
 ### Troubleshooting
 
-When Quack can't find a target, `quack run` and `quack list` name the problem and list each device with its fix. With `--output json`, the error's `code` tells you which case it is. With several devices, Quack reports the most common problem. If `--app` rules out a device that has Quack apps, Quack reports `no_target` instead, because a typo in the filter is the likelier mistake. `quack devices` reports `adb_missing` and `adb_failed` the same way. In the interactive session, the device picker shows the same fixes and keeps checking. The picker shown at startup connects on its own once a single target is usable. After `/device` or `/app`, you choose the target yourself.
+When Quack can't find a target, `quack run` and `quack list` name the problem and list each device with its fix. The error's code tells you which case it is. It appears as `error[code]:` in the output, and as `code` with `--output json`. With several devices, Quack reports the most common problem. If `--app` rules out a device that has Quack apps, Quack reports `no_target` instead, because a typo in the filter is the likelier mistake. `quack devices` reports `adb_missing` and `adb_failed` the same way. In the interactive session, the device picker shows the same fixes and keeps checking. The picker shown at startup connects on its own once a single target is usable. After `/device` or `/app`, you choose the target yourself.
 
 | `code` | Fix |
 | --- | --- |

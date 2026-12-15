@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Help is shorter and lists only the options each command uses.
+- Errors and failed runs show their code, as in `error[no_devices]: no devices found`.
+
+### Removed
+
+- `quack actions`. Use `quack list --kind action`.
+
+### Fixed
+
+- `quack run` names a missing action or recipe correctly without `--kind`.
+- Option errors honor `--output json`.
+
 ## [0.1.2] - 2026-12-14
 
 ### Added
