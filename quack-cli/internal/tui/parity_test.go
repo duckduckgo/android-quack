@@ -241,6 +241,26 @@ func TestUnavailableTargetAddsOneHistoryWarning(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(content, "Target unavailable."))
 }
 
+func TestUnavailableTargetSuggestsTheCommandThatHelps(t *testing.T) {
+	cases := []struct {
+		name   string
+		state  domain.DeviceState
+		advice string
+	}{
+		{"app gone from a ready device", domain.DeviceReady, "Choose another app with /app or device with /device."},
+		{"device offline", domain.DeviceOffline, "Choose another device with /device."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := sampleBrowser(t)
+
+			m.applyDevices(trackedDevices{target: m.target, devices: []domain.Device{{Serial: m.target.Serial, State: tc.state}}})
+
+			assert.Equal(t, "Target unavailable. "+tc.advice, m.message)
+		})
+	}
+}
+
 func TestHintsOpenUpwardAndAcceptAnExplicitListValue(t *testing.T) {
 	value := capability(
 		t,
