@@ -66,7 +66,7 @@ type diagnosticOutput struct {
 
 func (p presentation) diagnostic(level string, code string, err error) error {
 	if !p.jsonl {
-		_, writeErr := fmt.Fprintf(p.stderr, "%s: %s\n", level, diagnostic(err))
+		_, writeErr := fmt.Fprintf(p.stderr, "%s[%s]: %s\n", level, code, diagnostic(err))
 		return writeErr
 	}
 	output := diagnosticOutput{
@@ -159,7 +159,7 @@ func (p presentation) failArguments(problems []domain.ArgumentProblem, status in
 			if err := writeJSON(p.stderr, output); err != nil {
 				return 1
 			}
-		} else if _, err := fmt.Fprintln(p.stderr, "error:", argumentDiagnostic(problem)); err != nil {
+		} else if _, err := fmt.Fprintf(p.stderr, "error[%s]: %s\n", problem.Category, argumentDiagnostic(problem)); err != nil {
 			return 1
 		}
 	}

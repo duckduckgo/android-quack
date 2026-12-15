@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,6 +25,7 @@ func TestCLIProcessContracts(t *testing.T) {
 		"HOME=" + root,
 		"XDG_CONFIG_HOME=" + filepath.Join(root, "personal"),
 	}
+	usage := strings.Replace(mustCommandHelp(t, ""), "quack "+Version, "quack m10-test", 1)
 	cases := []struct {
 		name   string
 		args   []string
@@ -43,7 +45,7 @@ func TestCLIProcessContracts(t *testing.T) {
 			[]string{"ui"},
 			2,
 			"",
-			"error: ui requires terminal input and output\n",
+			"error[usage]: ui requires terminal input and output\n",
 		},
 		{
 			"ui help outside terminal",
@@ -57,7 +59,7 @@ func TestCLIProcessContracts(t *testing.T) {
 			[]string{"--output", "json", "ui"},
 			2,
 			"",
-			"error: put options after a command; use quack ui for TUI options\n",
+			"error[usage]: put options after a command; use quack ui for TUI options\n",
 		},
 		{
 			"general help command",
@@ -95,13 +97,13 @@ func TestCLIProcessContracts(t *testing.T) {
 		{
 			"selected command help",
 			[]string{
-				"actions",
+				"list",
 				"--device",
 				"phone",
 				"--help",
 			},
 			0,
-			mustCommandHelp(t, "actions"),
+			mustCommandHelp(t, "list"),
 			"",
 		},
 		{
@@ -129,7 +131,7 @@ func TestCLIProcessContracts(t *testing.T) {
 			},
 			2,
 			"",
-			"error: put options after a command; use quack ui for TUI options\n",
+			"error[usage]: put options after a command; use quack ui for TUI options\n",
 		},
 		{
 			"version command",
@@ -159,7 +161,7 @@ func TestCLIProcessContracts(t *testing.T) {
 			},
 			2,
 			"",
-			"error: put options after a command; use quack ui for TUI options\n",
+			"error[usage]: put options after a command; use quack ui for TUI options\n",
 		},
 		{
 			"removed open command",
@@ -168,7 +170,16 @@ func TestCLIProcessContracts(t *testing.T) {
 			},
 			2,
 			"",
-			"error: unknown command; use quack --help\n",
+			"error[usage]: unknown command; use quack --help\n",
+		},
+		{
+			"removed actions command",
+			[]string{
+				"actions",
+			},
+			2,
+			"",
+			"error[usage]: unknown command; use quack --help\n",
 		},
 		{
 			"removed json flag",
@@ -178,7 +189,7 @@ func TestCLIProcessContracts(t *testing.T) {
 			},
 			2,
 			"",
-			"error: put options after a command; use quack ui for TUI options\n",
+			"error[usage]: put options after a command; use quack ui for TUI options\n",
 		},
 		{
 			"removed jsonl value",
@@ -189,7 +200,7 @@ func TestCLIProcessContracts(t *testing.T) {
 			},
 			2,
 			"",
-			"error: --output must be human or json\n",
+			"error[usage]: --output must be human or json\n",
 		},
 		{
 			"unknown command",
@@ -197,6 +208,20 @@ func TestCLIProcessContracts(t *testing.T) {
 			2,
 			"",
 			"{\"type\":\"diagnostic\",\"level\":\"error\",\"code\":\"usage\",\"message\":\"unknown command; use quack --help\"}\n",
+		},
+		{
+			"unknown option before json output",
+			[]string{"run", "x", "--bogus", "--output", "json"},
+			2,
+			"",
+			"{\"type\":\"diagnostic\",\"level\":\"error\",\"code\":\"usage\",\"message\":\"invalid command options; use quack --help\"}\n",
+		},
+		{
+			"invalid option value before json output",
+			[]string{"run", "x", "--timeout", "soon", "--output", "json"},
+			2,
+			"",
+			"{\"type\":\"diagnostic\",\"level\":\"error\",\"code\":\"usage\",\"message\":\"--timeout must be a duration of 0 or more\"}\n",
 		},
 		{
 			"duplicate argument",

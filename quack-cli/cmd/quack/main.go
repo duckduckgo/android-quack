@@ -175,9 +175,6 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 		return p.fail("target", err, 1)
 	}
 	kind := c.kind
-	if c.name == "actions" {
-		kind = domain.ActionKind
-	}
 	var description runner.Description
 	if kind == domain.ActionKind {
 		description, err = app.DescribeActions(ctx, target)

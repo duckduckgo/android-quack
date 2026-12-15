@@ -61,7 +61,6 @@ func TestActionListingIgnoresBrokenLocalRecipes(t *testing.T) {
 		name    string
 		command []string
 	}{
-		{"actions", []string{"actions"}},
 		{"list action", []string{"list", "--kind", "action"}},
 	}
 	for _, tc := range cases {
@@ -239,27 +238,27 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 		{
 			"empty explicit device",
 			[]string{
-				"actions",
+				"list",
 				"--device",
 				"",
 			},
-			"--device must be nonempty",
+			"error[usage]: --device must be nonempty",
 		},
 		{
 			"empty explicit root",
 			[]string{
-				"actions",
+				"list",
 				"--project",
 				"",
 			},
-			"--project must be nonempty",
+			"error[usage]: --project must be nonempty",
 		},
 		{
 			"missing action",
 			[]string{
 				"run",
 			},
-			"run requires an action name",
+			"error[usage]: run requires an action name",
 		},
 		{
 			"malformed assignment",
@@ -268,7 +267,7 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 				"inspect",
 				"password",
 			},
-			"expected an argument in name=value form",
+			"error[malformed_argument]: expected an argument in name=value form",
 		},
 		{
 			"duplicate argument",
@@ -278,14 +277,14 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 				"token=one",
 				"token=two",
 			},
-			"supply \"token\" only once",
+			"error[duplicate_argument]: supply \"token\" only once",
 		},
 		{
 			"unsupported command",
 			[]string{
 				"unknown",
 			},
-			"unknown command; use quack --help",
+			"error[usage]: unknown command; use quack --help",
 		},
 		{
 			"unexpected argument",
@@ -293,7 +292,7 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 				"devices",
 				"extra",
 			},
-			"expected no positional arguments",
+			"error[usage]: expected no positional arguments",
 		},
 		{
 			"negative timeout",
@@ -302,7 +301,7 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 				"--timeout",
 				"-1s",
 			},
-			"--timeout must be a duration of 0 or more",
+			"error[usage]: --timeout must be a duration of 0 or more",
 		},
 	}
 	for _, tc := range cases {
@@ -313,7 +312,7 @@ func TestInvalidCLIInputDoesNotDiscover(t *testing.T) {
 
 			assert.Equal(t, 2, status)
 			assert.Empty(t, stdout.String())
-			assert.Equal(t, "error: "+tc.want+"\n", stderr.String())
+			assert.Equal(t, tc.want+"\n", stderr.String())
 		})
 	}
 }
@@ -506,7 +505,7 @@ func TestTargetProblemsNameTheCaseAndFix(t *testing.T) {
 
 				assert.Equal(t, 1, status)
 				assert.Empty(t, stdout.String())
-				assert.Equal(t, "error: "+tc.want+"\n", stderr.String())
+				assert.Equal(t, "error["+tc.code+"]: "+tc.want+"\n", stderr.String())
 
 				stdout.Reset()
 				stderr.Reset()

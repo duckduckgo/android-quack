@@ -11,43 +11,6 @@ import (
 	"github.com/duckduckgo/android-quack/quack-cli/internal/domain"
 )
 
-const usage = `Usage: quack COMMAND [options] [arguments]
-
-Commands:
-  ui                       Open the terminal UI explicitly
-  devices                  List devices and discovered apps
-  actions [FILTER]         List action definitions; FILTER matches name or description
-  list [FILTER]            List capabilities, optionally selected by --kind
-  run NAME [name=value ...] Prepare and run an action or recipe
-  init [--user]            Create starter, editor types, and configuration
-  version                  Show the build version
-  help [COMMAND]           Show general or command help
-
-Options may appear anywhere after COMMAND, before --:
-  --device SERIAL          Select an exact device; overrides ANDROID_SERIAL
-  --app PACKAGE            Select an exact app
-  --project ROOT           Select a project root containing .quack/config.toml
-  --kind action|recipe     Select a capability kind for list or run
-  --timeout DURATION       Bound discovery and preparation; default 10s, 0 for no limit
-  --run-timeout DURATION   Bound how long a run lasts; default 5m, 0 for no limit
-  --output human|json      Human output by default; one JSON record per stdout line
-  --help, -h               Show help: quack --help or quack COMMAND --help
-
-Pass title= for an explicit empty string, tags='[]' for an empty string list,
-and tags='["eu","us"]' for two elements. The shell removes the single quotes.
-Duplicate argument names fail.
-init creates .quack/config.toml in the current directory or --project ROOT.
-init --user creates $XDG_CONFIG_HOME/quack/config.toml or ~/.config/quack/config.toml.
-Initialization keeps existing recipes and recipe entries and refreshes quack.d.ts.
-Use list --kind recipe to inspect configured recipes. Recipes execute sequentially.
-Without a command, terminals open the target picker and capability browser.
-With --output json, the TUI starts with structured data visible; /data toggles it.
-Startup shows help outside a terminal or when AI_AGENT is nonempty.
-CI also suppresses the TUI unless its value is empty, false, or 0.
-quack ui requires terminal input and output and ignores AI_AGENT and CI.
-Use quack help COMMAND or quack COMMAND --help for command help.
-`
-
 type command struct {
 	startup    bool
 	help       bool
@@ -113,9 +76,10 @@ func parseCommand(args []string) (command, error) {
 	} {
 		flags.Func(name, "", func(value string) (err error) {
 			defer func() {
-				if err != nil {
+				if err != nil && optionError == nil {
 					optionError = err
 				}
+				err = nil
 			}()
 			if previous, ok := seen[name]; ok && previous != value {
 				return fmt.Errorf("conflicting repeated --%s values", name)
@@ -154,10 +118,10 @@ func parseCommand(args []string) (command, error) {
 	flags.BoolVar(&c.help, "h", false, "")
 	options, positional, splitErr := splitCommandOptions(flags, args[1:])
 	if err := flags.Parse(options); err != nil {
-		if optionError != nil {
-			return c, optionError
-		}
 		return c, errors.New("invalid command options; use quack --help")
+	}
+	if optionError != nil {
+		return c, optionError
 	}
 	if splitErr != nil {
 		return c, splitErr
@@ -203,7 +167,7 @@ func parseCommand(args []string) (command, error) {
 		if len(c.args) == 0 {
 			return c, errors.New("run requires an action name")
 		}
-	case "actions", "list":
+	case "list":
 		if len(c.args) > 1 {
 			return c, errors.New("expected at most one filter")
 		}
@@ -217,9 +181,11 @@ func parseCommand(args []string) (command, error) {
 
 // splitCommandOptions preserves option values and positional order while allowing
 // options between arguments. Tokens after -- remain positional even with a leading hyphen.
+// It skips unknown options so that the options after them still apply.
 func splitCommandOptions(flags *flag.FlagSet, args []string) ([]string, []string, error) {
 	options := []string{}
 	positional := []string{}
+	var unknown error
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -233,7 +199,8 @@ func splitCommandOptions(flags *flag.FlagSet, args []string) ([]string, []string
 		name, _, hasValue := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-"), "=")
 		option := flags.Lookup(name)
 		if option == nil {
-			return options, positional, errors.New("invalid command options; use quack --help")
+			unknown = errors.New("invalid command options; use quack --help")
+			continue
 		}
 		options = append(options, arg)
 		boolean, ok := option.Value.(interface{ IsBoolFlag() bool })
@@ -246,5 +213,5 @@ func splitCommandOptions(flags *flag.FlagSet, args []string) ([]string, []string
 		i++
 		options = append(options, args[i])
 	}
-	return options, positional, nil
+	return options, positional, unknown
 }

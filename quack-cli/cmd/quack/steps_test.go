@@ -105,7 +105,7 @@ between steps
 → wait: 2s
 ✓ wait: 2s · 2s
 → app: open
-✗ app: open · open_app_failed: cannot open
+✗ app: open · error[open_app_failed]: cannot open
       app is missing · 340ms
 → shell: pm clear app
 ✗ shell: pm clear app · exit 1 · 803ms
@@ -166,7 +166,7 @@ func TestHumanRunColorsStepsOnATerminal(t *testing.T) {
 		"→ wait: 2s\n"+
 		"\x1b[32m✓ wait: 2s · 2s\x1b[0m\n"+
 		"→ app: open\n"+
-		"\x1b[33m✗ app: open · open_app_failed: cannot open\x1b[0m\n"+
+		"\x1b[33m✗ app: open · error[open_app_failed]: cannot open\x1b[0m\n"+
 		"\x1b[33m      app is missing · 340ms\x1b[0m\n"+
 		"→ shell: pm clear app\n"+
 		"\x1b[33m✗ shell: pm clear app · exit 1 · 803ms\x1b[0m\n"+
@@ -203,7 +203,7 @@ func TestHumanRunPrintsTheOutcomeLineFirst(t *testing.T) {
 		{
 			name:    "rejection keeps data without a code line",
 			program: scriptedRecipe{outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "denied", Message: "no account", Data: data}},
-			stdout:  "error: no account · denied\n{\"user\":\"duck\"}\n",
+			stdout:  "error[denied]: no account\n{\"user\":\"duck\"}\n",
 		},
 		{
 			name: "escaped step failure keeps data",
@@ -217,7 +217,7 @@ func TestHumanRunPrintsTheOutcomeLineFirst(t *testing.T) {
 			program: scriptedRecipe{events: failedStep, outcome: domain.Outcome{
 				Status: domain.RunError, Request: domain.RequestAnswered, Code: "open_app_failed", Message: "run setup first", Data: data, Step: 1,
 			}},
-			stdout: "error: run setup first · open_app_failed\n{\"user\":\"duck\"}\n",
+			stdout: "error[open_app_failed]: run setup first\n{\"user\":\"duck\"}\n",
 		},
 		{
 			name:    "disconnect after sending",
@@ -249,7 +249,7 @@ func TestHumanRunColorsTheOutcomeOnATerminal(t *testing.T) {
 		},
 		{
 			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "boom", Message: "it broke"},
-			stdout:  "\x1b[31merror: it broke · boom\x1b[0m\n",
+			stdout:  "\x1b[31merror[boom]: it broke\x1b[0m\n",
 		},
 	}
 	for _, test := range tests {

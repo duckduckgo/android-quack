@@ -193,7 +193,7 @@ func TestCaughtStepFailureStaysAWarning(t *testing.T) {
 
 	rows := runText(m)
 	require.Len(t, rows, 2)
-	assert.Equal(t, "✗ app: open · open_app_failed: cannot open · 340ms", rows[0])
+	assert.Equal(t, "✗ app: open · error[open_app_failed]: cannot open · 340ms", rows[0])
 	assert.Contains(t, rowWith(t, m, "✗ app: open"), yellow)
 	assert.Regexp(t, runDuration, rows[1])
 	assert.True(t, strings.HasPrefix(rows[1], "done"))
@@ -215,13 +215,13 @@ func TestEscapedStepFailureTurnsRedAndNamesNoReasonTwice(t *testing.T) {
 
 	rows := runText(m)
 	require.Len(t, rows, 3)
-	assert.Equal(t, "✗ app: open · open_app_failed: first try · 340ms", rows[0])
-	assert.Equal(t, "✗ app: open · open_app_failed: cannot open · 1.5s", rows[1])
+	assert.Equal(t, "✗ app: open · error[open_app_failed]: first try · 340ms", rows[0])
+	assert.Equal(t, "✗ app: open · error[open_app_failed]: cannot open · 1.5s", rows[1])
 	assert.Regexp(t, runDuration, rows[2])
 	assert.True(t, strings.HasPrefix(rows[2], "failed"))
-	assert.Contains(t, rowWith(t, m, "✗ app: open · open_app_failed: first try"), yellow)
-	assert.Contains(t, rowWith(t, m, "✗ app: open · open_app_failed: cannot open"), red)
-	assert.NotContains(t, rowWith(t, m, "✗ app: open · open_app_failed: cannot open"), yellow)
+	assert.Contains(t, rowWith(t, m, "✗ app: open · error[open_app_failed]: first try"), yellow)
+	assert.Contains(t, rowWith(t, m, "✗ app: open · error[open_app_failed]: cannot open"), red)
+	assert.NotContains(t, rowWith(t, m, "✗ app: open · error[open_app_failed]: cannot open"), yellow)
 	assert.Contains(t, rowWith(t, m, "failed"), red)
 }
 
@@ -240,7 +240,7 @@ func TestRethrownFailureWithANewMessageShowsTheFullRunLine(t *testing.T) {
 	rows := runText(m)
 	require.Len(t, rows, 2)
 	assert.Contains(t, rowWith(t, m, "✗ shell: ls /nope"), red)
-	assert.Regexp(t, `^error: config missing: run setup first · command_failed · \d+ms$`, rows[1])
+	assert.Regexp(t, `^error\[command_failed\]: config missing: run setup first · \d+ms$`, rows[1])
 }
 
 func TestClearDuringAStepStillShowsItsFinishedLine(t *testing.T) {
@@ -263,7 +263,7 @@ func TestClearDuringAStepStillShowsItsFinishedLine(t *testing.T) {
 	rows := runText(m)
 	require.GreaterOrEqual(t, len(rows), 2)
 	rows = rows[len(rows)-2:]
-	assert.Equal(t, "✗ app: open · open_app_failed: cannot open · 340ms", rows[0])
+	assert.Equal(t, "✗ app: open · error[open_app_failed]: cannot open · 340ms", rows[0])
 	assert.Contains(t, rowWith(t, m, "✗ app: open"), red)
 	assert.Regexp(t, runDuration, rows[1])
 	assert.True(t, strings.HasPrefix(rows[1], "failed"))
@@ -288,9 +288,9 @@ func TestClearAfterTheEscapedStepShowsTheFullRunLine(t *testing.T) {
 
 	rows := runText(m)
 	require.NotEmpty(t, rows)
-	assert.NotContains(t, rows, "✗ app: open · open_app_failed: cannot open · 340ms")
-	assert.Regexp(t, `^error: cannot open · open_app_failed · \d+ms$`, rows[len(rows)-1])
-	assert.Contains(t, rowWith(t, m, "error: cannot open"), red)
+	assert.NotContains(t, rows, "✗ app: open · error[open_app_failed]: cannot open · 340ms")
+	assert.Regexp(t, `^error\[open_app_failed\]: cannot open · \d+ms$`, rows[len(rows)-1])
+	assert.Contains(t, rowWith(t, m, "error[open_app_failed]: cannot open"), red)
 }
 
 func TestRunLineReadsLikePlainOutput(t *testing.T) {
@@ -308,7 +308,7 @@ func TestRunLineReadsLikePlainOutput(t *testing.T) {
 		},
 		{
 			outcome: domain.Outcome{Status: domain.RunError, Request: domain.RequestAnswered, Code: "denied", Message: "no account"},
-			line:    `^error: no account · denied · \d+ms$`,
+			line:    `^error\[denied\]: no account · \d+ms$`,
 		},
 		{
 			outcome: domain.Outcome{Status: domain.RunCanceled, Request: domain.RequestUnanswered, Message: "context deadline exceeded"},
@@ -327,7 +327,7 @@ func TestRunLineReadsLikePlainOutput(t *testing.T) {
 func TestFailedRunWithoutAStepIsRed(t *testing.T) {
 	m := runAll(t, false, domain.Outcome{Status: domain.RunTransportFailed, Request: domain.RequestNotSent, Code: "adb_failed", Message: "no device"})
 
-	assert.Contains(t, rowWith(t, m, "transport_failed: no device"), red)
+	assert.Contains(t, rowWith(t, m, "transport_failed[adb_failed]: no device"), red)
 }
 
 func TestEscapedFailureKeepsUnansweredRequestState(t *testing.T) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -337,27 +338,25 @@ func TestOptionValuesAreNotParsedAsOptions(t *testing.T) {
 	assert.Equal(t, []string{"inspect", "title="}, got.args)
 }
 
-func TestRunHelpDescribesOnlyApplicableOptions(t *testing.T) {
-	want := `Usage: quack run NAME [name=value ...] [options]
+func TestCommandHelpListsOnlyItsOptions(t *testing.T) {
+	want := `Usage: quack version [options]
 
-Prepare and run an action or recipe. Pass title= for an explicit empty string and tags='[]' for an empty list.
-Duplicate argument names fail. Recipes execute sequentially.
+Show the version.
 
 Options:
-  --device SERIAL          Select an exact device; overrides ANDROID_SERIAL
-  --app PACKAGE            Select an exact app
-  --project ROOT           Select a project root containing .quack/config.toml
-  --kind action|recipe     Select a capability kind for list or run
-  --timeout DURATION       Bound discovery and preparation; default 10s, 0 for no limit
-  --run-timeout DURATION   Bound how long a run lasts; default 5m, 0 for no limit
-  --output human|json      Human output by default; one JSON record per stdout line
-  --help, -h               Show help for this command
-
-Options may appear anywhere after the command. -- ends option parsing.
+  --output human|json  Output format; json prints one record per line
+  -h, --help           Show this help
 `
 
-	got, ok := commandHelp("run")
+	got, ok := commandHelp("version")
 
 	require.True(t, ok)
 	assert.Equal(t, want, got)
+}
+
+func TestRootHelpStartsWithTheVersion(t *testing.T) {
+	got, ok := commandHelp("")
+
+	require.True(t, ok)
+	assert.True(t, strings.HasPrefix(got, "quack "+Version+" - Run debug actions"), got)
 }

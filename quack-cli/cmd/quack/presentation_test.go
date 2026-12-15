@@ -273,7 +273,7 @@ func TestFailedOutcomePresentationKeepsCompletedExecution(t *testing.T) {
 	assert.True(t, client.executed)
 	assert.Equal(
 		t,
-		"started\n1.000000000000000001e-20\nerror: output closed\n",
+		"started\n1.000000000000000001e-20\nerror[presentation]: output closed\n",
 		stderr.String(),
 	)
 }
@@ -302,4 +302,31 @@ func TestCatalogDefinitionFailureIsNotCommandSyntaxFailure(t *testing.T) {
 `,
 		stderr.String(),
 	)
+}
+
+func TestMissingNameReadsNaturallyWithAndWithoutKind(t *testing.T) {
+	cases := []struct {
+		kind domain.CapabilityKind
+		want string
+	}{
+		{"", "error[missing_catalog_capability]: no action or recipe named \"nope\"; use quack list to inspect available names\n"},
+		{domain.RecipeKind, "error[missing_catalog_capability]: no recipe named \"nope\"; use quack list to inspect available names\n"},
+	}
+	for _, tc := range cases {
+		t.Run("kind "+string(tc.kind), func(t *testing.T) {
+			client := &actionClient{catalog: actionCatalog(t)}
+			var stdout, stderr bytes.Buffer
+			p := presentation{stdout: &stdout, stderr: &stderr}
+
+			status := p.runAction(context.Background(), time.Minute, time.Minute, runner.Runner{
+				Catalog:  client,
+				Executor: client,
+			}, domain.Invocation{Name: "nope", Kind: tc.kind}, nil)
+
+			assert.Equal(t, 1, status)
+			assert.False(t, client.executed)
+			assert.Empty(t, stdout.String())
+			assert.Equal(t, tc.want, stderr.String())
+		})
+	}
 }
